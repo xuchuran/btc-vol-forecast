@@ -1,0 +1,80 @@
+{
+  "schema": "btc-vol-forecast/1",
+  "model": "VOL_V1",
+  "id": "p-20261202T065500Z",
+  "issuedAtIso": "2026-12-02T06:51:12.825Z",
+  "issuedAtMs": 1796194272825,
+  "dataCutoffIso": "2026-12-02T06:49:59.999Z",
+  "lastClosedBarIso": "2026-12-02T06:45:00.000Z",
+  "window": {
+    "startIso": "2026-12-02T06:55:00.000Z",
+    "endIso": "2026-12-03T06:55:00.000Z",
+    "startMs": 1796194500000,
+    "endMs": 1796280900000,
+    "bars": 288,
+    "localDateUtc8": "2026-12-02"
+  },
+  "target": {
+    "metric": "amplitude_pct",
+    "definition": "( max(high) - min(low) ) / open_at_window_start * 100",
+    "note": "Direction is NOT predicted. T593U measured direction AUC 0.5224 out of sample, below trading cost."
+  },
+  "prediction": {
+    "amplitudeMedianPct": 3.7332,
+    "amplitudeP10Pct": 1.6989,
+    "amplitudeP90Pct": 7.2808,
+    "largeMoveThresholdPct": 2,
+    "pLargeMove": 0.8476
+  },
+  "inputs": {
+    "estimator": "vol96",
+    "scale": 0.0013162808894576006,
+    "lastClose": 59874.09,
+    "vol12": 0.0010242378281921467,
+    "vol48": 0.0012836086418820647,
+    "vol96": 0.0013162808894576006,
+    "ratioQ10": 0.76054,
+    "ratioQ50": 1.671211,
+    "ratioQ90": 3.259393
+  },
+  "calibration": {
+    "samples": 2468,
+    "holdoutSamples": 741,
+    "holdoutPinball": 0.018744,
+    "baselineHoldoutPinball": 0.022687,
+    "skillVsBaseline": 0.1738,
+    "holdoutMaePp": 1.9509,
+    "holdoutCoverage80Pct": 77.06,
+    "estimatorSelection": [
+      {
+        "estimator": "vol96",
+        "holdoutPinball": 0.018744,
+        "skillVsBaseline": 0.1738
+      },
+      {
+        "estimator": "vol48",
+        "holdoutPinball": 0.019749,
+        "skillVsBaseline": 0.1295
+      },
+      {
+        "estimator": "ewma94",
+        "holdoutPinball": 0.020191,
+        "skillVsBaseline": 0.11
+      },
+      {
+        "estimator": "vol12",
+        "holdoutPinball": 0.022565,
+        "skillVsBaseline": 0.0054
+      }
+    ]
+  },
+  "source": {
+    "exchange": "binance",
+    "endpoint": "public /api/v3/klines",
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "barsFetched": 29999,
+    "readOnly": true
+  },
+  "prevFileSha256": "613482f91d0f85fb5eb28519544bae31290bd641d68311fdafd7c116072d9cd9"
+}

@@ -1,8 +1,8 @@
 {
-  "generatedAtIso": "2026-12-02T06:38:16.938Z",
+  "generatedAtIso": "2026-12-02T06:51:26.109Z",
   "model": "VOL_V1",
   "settled": 0,
-  "pending": 2,
+  "pending": 3,
   "metrics": null,
   "note": "A forecast is only counted once its window has fully closed. No backfilling, ever.",
   "history": []
