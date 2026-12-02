@@ -1,0 +1,130 @@
+{
+  "schema": "btc-vol-forecast/1",
+  "model": "VOL_V2",
+  "id": "p-20261202T135500Z",
+  "issuedAtIso": "2026-12-02T13:50:18.710Z",
+  "issuedAtMs": 1796219418710,
+  "dataCutoffIso": "2026-12-02T13:49:59.999Z",
+  "lastClosedBarIso": "2026-12-02T13:45:00.000Z",
+  "window": {
+    "startIso": "2026-12-02T13:55:00.000Z",
+    "endIso": "2026-12-03T13:55:00.000Z",
+    "startMs": 1796219700000,
+    "endMs": 1796306100000,
+    "bars": 288,
+    "localDateUtc8": "2026-12-02"
+  },
+  "target": {
+    "metric": "amplitude_pct",
+    "definition": "( max(high) - min(low) ) / open_at_window_start * 100",
+    "note": "Direction is NOT predicted. T593U measured direction AUC 0.5224 out of sample, below trading cost."
+  },
+  "prediction": {
+    "primary": "har",
+    "amplitudeMedianPct": 2.6647,
+    "amplitudeP10Pct": 0.9493,
+    "amplitudeP90Pct": 6.3857,
+    "largeMoveThresholdPct": 2,
+    "pLargeMove": 0.7563,
+    "brains": {
+      "har": {
+        "medianPct": 2.6647,
+        "p10Pct": 0.9493,
+        "p90Pct": 6.3857,
+        "pLargeMove": 0.7563,
+        "bandMultiplier": 1.42
+      },
+      "ratio": {
+        "medianPct": 3.4108,
+        "p10Pct": 0.9794,
+        "p90Pct": 7.9304,
+        "pLargeMove": 0.7994,
+        "bandMultiplier": 1.3
+      },
+      "baseline": {
+        "medianPct": 2.4734,
+        "p10Pct": 0.8235,
+        "p90Pct": 5.2904,
+        "pLargeMove": 0.6976,
+        "bandMultiplier": 1.28
+      }
+    }
+  },
+  "inputs": {
+    "estimator": "vol96",
+    "scale": 0.0012196665999511325,
+    "lastClose": 59818.3,
+    "vol12": 0.0012045382578380784,
+    "vol48": 0.0010095972302658492,
+    "vol96": 0.0012196665999511325,
+    "ratioQ10": 0.744259,
+    "ratioQ50": 1.647854,
+    "ratioQ90": 3.327522
+  },
+  "calibration": {
+    "samples": 2468,
+    "split": "train 60% / valid 20% / test 20%, chronological, never shuffled",
+    "trainSamples": 1480,
+    "validSamples": 494,
+    "holdoutSamples": 494,
+    "holdoutPinball": 0.019469,
+    "baselineHoldoutPinball": 0.025599,
+    "skillVsBaseline": 0.2395,
+    "holdoutMaePp": 2.1694,
+    "holdoutCoverage80Pct": 78.54,
+    "targetCoverage80Pct": 80,
+    "test": {
+      "har": {
+        "pinball": 0.019469,
+        "coverage80": 78.54,
+        "maePp": 2.1694,
+        "largeMoveRate": 97.17,
+        "skillVsBaseline": 0.2395
+      },
+      "ratio": {
+        "pinball": 0.020966,
+        "coverage80": 91.5,
+        "maePp": 2.1162,
+        "largeMoveRate": 97.17,
+        "skillVsBaseline": 0.181
+      },
+      "baseline": {
+        "pinball": 0.025599,
+        "coverage80": 60.12,
+        "maePp": 2.5544,
+        "largeMoveRate": 97.17
+      }
+    },
+    "estimatorSelection": [
+      {
+        "estimator": "vol96",
+        "holdoutPinball": 0.014039,
+        "bandMultiplier": 1.3
+      },
+      {
+        "estimator": "vol48",
+        "holdoutPinball": 0.014724,
+        "bandMultiplier": 1.26
+      },
+      {
+        "estimator": "ewma94",
+        "holdoutPinball": 0.014822,
+        "bandMultiplier": 1.24
+      },
+      {
+        "estimator": "vol12",
+        "holdoutPinball": 0.016765,
+        "bandMultiplier": 1.24
+      }
+    ]
+  },
+  "source": {
+    "exchange": "binance",
+    "endpoint": "public /api/v3/klines",
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "barsFetched": 29999,
+    "readOnly": true
+  },
+  "prevFileSha256": "232115ca3a5b4497e0f1d77066fc5da2ad6a3500cd6ddbe15ff811264970c521"
+}

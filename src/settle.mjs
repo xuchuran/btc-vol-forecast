@@ -78,6 +78,28 @@ async function main() {
     const inBand = amplitudePct >= pr.amplitudeP10Pct && amplitudePct <= pr.amplitudeP90Pct;
     const wasLarge = amplitudePct > pr.largeMoveThresholdPct;
 
+    // Every brain the forecast published is scored on this same realised number,
+    // so "which brain is better" is a paired comparison, not two datasets.
+    const brainEntries = pr.brains && Object.keys(pr.brains).length
+      ? Object.entries(pr.brains)
+      : [['primary', {
+        medianPct: pr.amplitudeMedianPct,
+        p10Pct: pr.amplitudeP10Pct,
+        p90Pct: pr.amplitudeP90Pct,
+        pLargeMove: pr.pLargeMove,
+      }]];
+    const pin = (x, p, q) => (x >= p ? q * (x - p) : (1 - q) * (p - x));
+    const brainScores = {};
+    for (const [name, b] of brainEntries) {
+      brainScores[name] = {
+        inBand80: amplitudePct >= b.p10Pct && amplitudePct <= b.p90Pct,
+        absoluteErrorPct: +Math.abs(amplitudePct - b.medianPct).toFixed(4),
+        pinball: +(pin(amplitudePct, b.p10Pct, 0.10) + pin(amplitudePct, b.medianPct, 0.50) + pin(amplitudePct, b.p90Pct, 0.90)).toFixed(6),
+        brierLargeMove: +((b.pLargeMove - (wasLarge ? 1 : 0)) ** 2).toFixed(6),
+        forecast: b,
+      };
+    }
+
     const payload = {
       schema: 'btc-vol-forecast/1',
       type: 'settlement',
@@ -102,6 +124,7 @@ async function main() {
         absoluteErrorPct: +Math.abs(amplitudePct - pr.amplitudeMedianPct).toFixed(4),
         brierLargeMove: +((pr.pLargeMove - (wasLarge ? 1 : 0)) ** 2).toFixed(6),
         wasLargeMove: wasLarge,
+        brains: brainScores,
       },
       settledAtIso: iso(now),
       source: {
@@ -130,9 +153,36 @@ async function main() {
     .sort((a, b) => a.window.startMs - b.window.startMs);
 
   const n = settlements.length;
+
+  // Per-brain scores over the settled windows, plus the paired difference that
+  // actually answers "is the main brain better than the baseline brain".
+  const brainNames = [...new Set(settlements.flatMap((s) => Object.keys(s.scoring.brains || {})))];
+  const brainMetrics = {};
+  for (const name of brainNames) {
+    const rows = settlements.map((s) => s.scoring.brains?.[name]).filter(Boolean);
+    if (!rows.length) continue;
+    brainMetrics[name] = {
+      n: rows.length,
+      coverage80Pct: +((rows.filter((r) => r.inBand80).length / rows.length) * 100).toFixed(2),
+      maePct: +mean(rows.map((r) => r.absoluteErrorPct)).toFixed(4),
+      pinball: +mean(rows.map((r) => r.pinball)).toFixed(6),
+      brierLargeMove: +mean(rows.map((r) => r.brierLargeMove)).toFixed(6),
+    };
+  }
+  const paired = settlements.filter((s) => s.scoring.brains?.har && s.scoring.brains?.baseline);
+  if (paired.length) {
+    const gain = paired.map((s) => s.scoring.brains.baseline.pinball - s.scoring.brains.har.pinball);
+    brainMetrics.pairedVsBaseline = {
+      windows: paired.length,
+      meanPinballGain: +mean(gain).toFixed(6),
+      harWins: gain.filter((d) => d > 0).length,
+      note: 'positive gain = the main brain beat the constant-quantile brain on that window',
+    };
+  }
+
   const scorecard = {
     generatedAtIso: iso(now),
-    model: 'VOL_V1',
+    model: 'VOL_V2',
     settled: n,
     pending: preds.filter((p) => !settlements.some((s) => s.id === p.body.id)).length,
     metrics: n ? {
@@ -149,6 +199,7 @@ async function main() {
         return c === null ? null : +c.toFixed(4);
       })(),
     } : null,
+    brains: brainMetrics,
     note: 'A forecast is only counted once its window has fully closed. No backfilling, ever.',
     history: settlements.map((s) => ({
       id: s.id,
@@ -169,6 +220,12 @@ async function main() {
   console.log(`[settle] newly closed=${closed} total settled=${n} pending=${scorecard.pending}`);
   if (n) {
     console.log(`[settle] coverage80=${scorecard.metrics.coverage80Pct}%  MAE=${scorecard.metrics.maePct}pp  Brier=${scorecard.metrics.brierLargeMove}  corr=${scorecard.metrics.correlationPredictedVsActual}`);
+    for (const [name, m] of Object.entries(brainMetrics)) {
+      if (name === 'pairedVsBaseline') continue;
+      console.log(`[settle] brain ${name.padEnd(8)} n=${m.n}  pinball=${m.pinball}  coverage80=${m.coverage80Pct}%  MAE=${m.maePct}pp`);
+    }
+    const pv = brainMetrics.pairedVsBaseline;
+    if (pv) console.log(`[settle] paired har vs baseline: ${pv.harWins}/${pv.windows} windows won, mean pinball gain ${pv.meanPinballGain}`);
   }
   console.log(`[settle] chain ok=${check.ok} entries=${check.entries}`);
   if (!check.ok) check.problems.forEach((p) => console.error('  ' + p));

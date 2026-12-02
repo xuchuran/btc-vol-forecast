@@ -1,4 +1,4 @@
-// src/predict.mjs
+﻿// src/predict.mjs
 // Daily entry point. Fetches public data, fits the calibration, publishes one
 // signed-chained forecast for the next 24h window.
 //
@@ -43,14 +43,18 @@ async function main() {
   console.log(`[predict] last close ${lastBar.close}`);
 
   const samples = buildSamples(bars, { windowBars: WINDOW_BARS, step: 12 });
-  const fitted = fit(samples, WINDOW_BARS);
+  const fitted = fit(samples, WINDOW_BARS, { thresholdPct: LARGE_MOVE_THRESHOLD_PCT });
   const dg = fitted.diagnostics;
-  console.log(`[predict] calibration samples=${dg.samples} estimator=${fitted.estimator}`);
-  console.log(`[predict] holdout pinball=${dg.holdoutPinball.toFixed(6)} vs baseline ${dg.baselineHoldoutPinball.toFixed(6)}  skill=${(dg.skillVsBaseline * 100).toFixed(1)}%`);
-  console.log(`[predict] holdout MAE=${dg.holdoutMaePp.toFixed(2)}pp coverage80=${dg.holdoutCoverage80Pct.toFixed(1)}%`);
+  const ev = dg.evaluation;
+  console.log(`[predict] samples=${dg.samples}  train=${dg.trainSamples} valid=${dg.validSamples} test=${dg.holdoutSamples}`);
+  console.log('[predict] test-slice scores (lower pinball / higher coverage=80 is the target):');
+  const fmtSkill = (e) => (typeof e.skillVsBaseline === 'number' ? `${(e.skillVsBaseline * 100).toFixed(1)}%` : '  -  ');
+  for (const name of ['har', 'ratio', 'baseline']) {
+    const e = ev[name];
+    console.log(`[predict]   ${name.padEnd(8)} pinball=${e.pinball.toFixed(6)}  skill=${fmtSkill(e)}  coverage80=${e.coverage80.toFixed(1)}%  MAE=${e.maePp.toFixed(2)}pp`);
+  }
   for (const s of fitted.selection) {
-    const mark = s.estimator === fitted.estimator ? '*' : ' ';
-    console.log(`[predict]  ${mark} ${s.estimator.padEnd(7)} pinball=${s.holdoutPinball.toFixed(6)} skill=${(s.skillVsBaseline * 100).toFixed(1)}%`);
+    console.log(`[predict]   ratio scale ${s.estimator.padEnd(7)} validPinball=${s.holdoutPinball.toFixed(6)} k=${s.bandMultiplier}`);
   }
 
   const fc = forecast(bars, fitted, { largeMoveThresholdPct: LARGE_MOVE_THRESHOLD_PCT });
@@ -85,11 +89,21 @@ async function main() {
       note: 'Direction is NOT predicted. T593U measured direction AUC 0.5224 out of sample, below trading cost.',
     },
     prediction: {
+      primary: fc.primary,
       amplitudeMedianPct: +fc.amplitudeMedianPct.toFixed(4),
       amplitudeP10Pct: +fc.amplitudeP10Pct.toFixed(4),
       amplitudeP90Pct: +fc.amplitudeP90Pct.toFixed(4),
       largeMoveThresholdPct: fc.thresholdPct,
       pLargeMove: +fc.pLargeMove.toFixed(4),
+      // all three brains, same window, published together so the comparison
+      // cannot be made after the fact
+      brains: Object.fromEntries(Object.entries(fc.brains).map(([k, v]) => [k, {
+        medianPct: v.medianPct,
+        p10Pct: v.p10Pct,
+        p90Pct: v.p90Pct,
+        pLargeMove: v.pLarge,
+        bandMultiplier: v.bandMultiplier,
+      }])),
     },
     inputs: {
       estimator: fc.estimator,
@@ -104,16 +118,25 @@ async function main() {
     },
     calibration: {
       samples: dg.samples,
+      split: ev.split,
+      trainSamples: dg.trainSamples,
+      validSamples: dg.validSamples,
       holdoutSamples: dg.holdoutSamples,
       holdoutPinball: +dg.holdoutPinball.toFixed(6),
       baselineHoldoutPinball: +dg.baselineHoldoutPinball.toFixed(6),
       skillVsBaseline: +dg.skillVsBaseline.toFixed(4),
       holdoutMaePp: +dg.holdoutMaePp.toFixed(4),
       holdoutCoverage80Pct: +dg.holdoutCoverage80Pct.toFixed(2),
+      targetCoverage80Pct: 80,
+      test: {
+        har: ev.har,
+        ratio: ev.ratio,
+        baseline: ev.baseline,
+      },
       estimatorSelection: fitted.selection.map((s) => ({
         estimator: s.estimator,
         holdoutPinball: +s.holdoutPinball.toFixed(6),
-        skillVsBaseline: +s.skillVsBaseline.toFixed(4),
+        bandMultiplier: s.bandMultiplier,
       })),
     },
     source: {
@@ -129,8 +152,10 @@ async function main() {
   console.log('');
   console.log('=== FORECAST ===');
   console.log(`window      ${iso(startMs)}  ->  ${iso(endMs)}`);
-  console.log(`amplitude   median ${payload.prediction.amplitudeMedianPct}%   (80% band ${payload.prediction.amplitudeP10Pct}% .. ${payload.prediction.amplitudeP90Pct}%)`);
-  console.log(`P(A > ${fc.thresholdPct}%)  ${payload.prediction.pLargeMove}`);
+  console.log(`primary brain: ${fc.primary}`);
+  for (const [name, b] of Object.entries(fc.brains)) {
+    console.log(`  ${name.padEnd(8)} median ${b.medianPct}%   band ${b.p10Pct}% .. ${b.p90Pct}%   P(>${fc.thresholdPct}%)=${b.pLarge}`);
+  }
 
   if (DRY_RUN) {
     console.log('\n[dry-run] nothing written.');
@@ -197,3 +222,4 @@ main().catch((e) => {
   console.error('FATAL:', e.message);
   process.exit(1);
 });
+
