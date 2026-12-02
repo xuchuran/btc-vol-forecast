@@ -108,8 +108,7 @@ if exist "out\card-1.png" (
   copy /y "out\card-stack.png" "%DEST%\" >nul 2>&1
   copy /y "out\tweet.txt" "%DEST%\caption.txt" >nul 2>&1
   copy /y "out\gallery.html" "%DEST%\" >nul 2>&1
-  copy /y "out\gallery-data.js" "%DEST%\" >nul 2>&1
-  echo [ok] cards copied to Desktop\btc-vol-forecast\%DAY%
+    echo [ok] cards copied to Desktop\btc-vol-forecast\%DAY%
   start "" explorer /select,"%DEST%\card-stack.png"
 )
 

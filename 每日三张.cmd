@@ -29,7 +29,9 @@ if not exist "%CHROME%" (
 
 echo [2/4] render 3 vertical cards 1080x1920
 set "BASE=file:///%CD:\=/%/out"
-for %%N in (1 2 3) do "%CHROME%" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=1080,1920 --screenshot="%CD%\out\card-%%N.png" "%BASE%/card-%%N.html" >nul 2>&1
+REM a throwaway profile keeps the render working even while Chrome is already
+REM open with the normal profile (otherwise the call just hangs)
+for %%N in (1 2 3) do "%CHROME%" --headless=new --disable-gpu --no-first-run --no-default-browser-check --user-data-dir="%TEMP%\btc-card-render" --hide-scrollbars --force-device-scale-factor=1 --window-size=1080,1920 --screenshot="%CD%\out\card-%%N.png" "%BASE%/card-%%N.html" >nul 2>&1
 if not exist "%CD%\out\card-3.png" goto fail
 echo   card-1.png card-2.png card-3.png
 
@@ -37,7 +39,7 @@ echo [3/4] stitch the tall X version
 powershell -NoProfile -ExecutionPolicy Bypass -File "src\stack.ps1" "%CD%"
 if errorlevel 1 goto fail
 
-echo [3b/4] build the gallery with embedded images (download buttons work)
+echo [3b/4] build the file gallery page (viewer only)
 "%NODE%" src\gallery.mjs
 if errorlevel 1 goto fail
 
@@ -50,16 +52,18 @@ copy /y "%CD%\out\card-2.png" "%DEST%\" >nul 2>&1
 copy /y "%CD%\out\card-3.png" "%DEST%\" >nul 2>&1
 copy /y "%CD%\out\card-stack.png" "%DEST%\" >nul 2>&1
 copy /y "%CD%\out\gallery.html" "%DEST%\" >nul 2>&1
-copy /y "%CD%\out\gallery-data.js" "%DEST%\" >nul 2>&1
 if exist "%DEST%\card-stack.png" echo   saved to Desktop\btc-vol-forecast\%DAY%
 if not exist "%DEST%\card-stack.png" echo   desktop copy failed - images are still in out\
 
-start "" "%DEST%\gallery.html"
-
+REM A file:// page cannot start a download reliably: Chrome shows the picture
+REM instead, and some viewers never run scripts. So serve the gallery over
+REM loopback. /dl/<file> answers with Content-Disposition: attachment, which is
+REM a real download with no script involved at all.
 echo.
-echo   Done: 3 cards + 1 tall image, opened in the browser.
+echo   Gallery: http://127.0.0.1:8791  (opens by itself)
+echo   Keep this window open while you download; close it to stop the server.
 echo.
-ping -n 4 127.0.0.1 >nul
+"%NODE%" src\serve.mjs
 exit /b 0
 
 :fail

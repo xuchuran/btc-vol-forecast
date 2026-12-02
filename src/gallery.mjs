@@ -1,14 +1,18 @@
 // src/gallery.mjs
-// Builds the gallery shown after a double-click.
+// Builds the gallery page that gets copied next to the PNGs.
 //
-// Two hard-won rules for a page opened straight off the disk (file://):
+// Hard-won rules for a page that may be opened straight off the disk (file://):
 //   1. <img src="card-1.png"> with a relative path always renders; inlining the
-//      PNG as a data: URI does not survive every viewer and stalls big pages.
-//   2. <a download href="card-1.png"> is ignored by Chrome on file:// - it just
-//      navigates to the picture. So the download button builds a Blob from an
-//      embedded copy of the bytes (kept in gallery-data.js, loaded on demand).
+//      bytes as a data: URI does not survive every viewer and stalls big pages.
+//   2. <a download> is ignored by Chrome on file:// - it just navigates to the
+//      picture. Page scripts are not run at all by some viewers, so no Blob
+//      trick either.
 //
-// Output: out/gallery.html (small) + out/gallery-data.js (the payload).
+// So the download buttons point at the loopback gallery instead:
+//   http://127.0.0.1:8791/dl/card-1.png
+// that URL answers with Content-Disposition: attachment, which is a real
+// download in every browser and needs no script whatsoever. The only condition
+// is that the little command window from 每日三张.cmd is still open.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'out');
+const PORT = 8791;
 
 function readJson(p, fallback) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '')); } catch { return fallback; }
@@ -37,11 +42,11 @@ const pr = latest?.prediction || {};
 const f2 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(2) : '—');
 
 const cards = [
-  { k: 1, file: 'card-1.png', name: 'BTC-1-今天.png', label: '1/3 今天：哪个市场、多少' },
-  { k: 2, file: 'card-2.png', name: 'BTC-2-过去30天.png', label: '2/3 过去 30 天，每天晃多少' },
-  { k: 3, file: 'card-3.png', name: 'BTC-3-怎么算的.png', label: '3/3 这个数怎么算、怎么复核' },
+  { file: 'card-1.png', name: 'BTC-1-今天.png', label: '1/3 今天：哪个市场、多少' },
+  { file: 'card-2.png', name: 'BTC-2-过去30天.png', label: '2/3 过去 30 天，每天晃多少' },
+  { file: 'card-3.png', name: 'BTC-3-怎么算的.png', label: '3/3 这个数怎么算、怎么复核' },
 ];
-const stack = { k: 4, file: 'card-stack.png', name: 'BTC-X长图.png', label: 'X 用：三张连成一张（1080×5760）' };
+const stack = { file: 'card-stack.png', name: 'BTC-X长图.png', label: 'X 用：三张连成一张（1080×5760）' };
 
 for (const it of [...cards, stack]) {
   if (!fs.existsSync(path.join(OUT, it.file))) {
@@ -50,20 +55,19 @@ for (const it of [...cards, stack]) {
   }
 }
 
-// payload for the buttons only; the page itself stays tiny
-const payload = {};
-for (const it of [...cards, stack]) {
-  payload[it.k] = 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, it.file)).toString('base64');
-}
-fs.writeFileSync(path.join(OUT, 'gallery-data.js'),
-  'window.BTC_IMG = ' + JSON.stringify(payload) + ';\n', 'utf8');
+const dl = (it) => `http://127.0.0.1:${PORT}/dl/${it.file}`;
 
 const tile = (it) => `
       <div class="card">
         <img src="${it.file}" alt="${it.label}">
         <div class="cap"><span>${it.label}</span>
-          <a class="dl" href="${it.file}" data-k="${it.k}" data-name="${it.name}">下载</a></div>
+          <a class="dl" href="${dl(it)}" download="${it.name}">下载</a></div>
       </div>`;
+
+const folderUrl = 'file:///' + encodeURI(
+  path.join(process.env.USERPROFILE || 'C:\\Users\\Administrator', 'Desktop',
+    'btc-vol-forecast', day).replace(/\\/g, '/'),
+) + '/';
 
 const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>BTC 波动预报 · ${day}</title>
@@ -82,7 +86,9 @@ const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
   .dl:active{transform:translateY(1px)}
   .stack{flex:1 1 100%;background:#fff;border-radius:14px;box-shadow:0 6px 22px rgba(15,23,42,.08);overflow:hidden}
   .stack img{display:block;width:100%;height:auto;background:#f8fafc}
-  .hint{color:#98a2b3;font-size:14px;line-height:1.8;margin-top:16px}
+  .hint{color:#475467;font-size:14px;line-height:1.9;margin-top:18px;background:#fff;border-radius:12px;
+        padding:16px 18px;box-shadow:0 6px 22px rgba(15,23,42,.06)}
+  .hint b{color:#0f172a}
   code{background:#eef1f6;border-radius:4px;padding:2px 6px;font-size:13px}
 </style></head><body><div class="wrap">
   <h1>BTC 波动预报 · ${day}</h1>
@@ -91,49 +97,17 @@ const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
     <div class="stack">
       <img src="${stack.file}" alt="${stack.label}">
       <div class="cap"><span>${stack.label}</span>
-        <a class="dl" href="${stack.file}" data-k="${stack.k}" data-name="${stack.name}">下载长图</a></div>
+        <a class="dl" href="${dl(stack)}" download="${stack.name}">下载长图</a></div>
     </div>
   </div>
   <div class="hint">
-    点「下载」→ 存进浏览器的下载目录（一般是 <code>下载</code> 文件夹），再拖到桌面。<br>
-    按钮没反应就用右键「图片另存为」。四张原图也已经复制到 <code>桌面\\btc-vol-forecast\\${day}\\</code>。
+    <b>下载</b>：按钮指向 <code>http://127.0.0.1:${PORT}/dl/…</code>，那是真下载（不是打开图片）。
+    前提是双击后弹出的那个<b>黑色命令窗口还开着</b>；关了它，下载就会提示“无法访问此网站”，
+    再双击一次快捷方式即可。<br>
+    <b>不等下载也行</b>：四张原图已经在 <a href="${folderUrl}">桌面\\btc-vol-forecast\\${day}</a> 里，直接拿去发就行。
   </div>
 </div>
-<script defer src="gallery-data.js"></script>
-<script>
-// Delegated and always preventDefault: the old href="#" is what made a click
-// scroll the page back to the top before the payload had even loaded.
-document.addEventListener('click', function (e) {
-  var a = e.target.closest ? e.target.closest('a.dl') : null;
-  if (!a) return;
-  e.preventDefault();
-  save(a);
-});
-
-function save(a) {
-  var label = a.dataset.name;
-  var uri = (window.BTC_IMG || {})[a.dataset.k];
-  if (!uri) { a.textContent = '准备中…'; waitForPayload(a, 0); return; }
-  var bin = atob(uri.split(',')[1]);
-  var arr = new Uint8Array(bin.length);
-  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  var url = URL.createObjectURL(new Blob([arr], { type: 'image/png' }));
-  var t = document.createElement('a');
-  t.href = url; t.download = label;
-  document.body.appendChild(t); t.click(); t.remove();
-  setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
-  var old = a.textContent;
-  a.textContent = '已保存 ✓';
-  setTimeout(function () { a.textContent = old; }, 1600);
-}
-
-function waitForPayload(a, n) {
-  if ((window.BTC_IMG || {})[a.dataset.k]) { save(a); return; }
-  if (n > 30) { a.textContent = '请右键另存'; return; }
-  setTimeout(function () { waitForPayload(a, n + 1); }, 300);
-}
-</script>
 </body></html>`;
 
 fs.writeFileSync(path.join(OUT, 'gallery.html'), html, 'utf8');
-console.log(`[gallery] gallery.html ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB + gallery-data.js ${(fs.statSync(path.join(OUT, 'gallery-data.js')).size / 1048576).toFixed(1)} MB`);
+console.log(`[gallery] gallery.html ${(Buffer.byteLength(html) / 1024).toFixed(1)} KB (downloads go through http://127.0.0.1:${PORT})`);
