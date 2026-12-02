@@ -14,6 +14,7 @@ const OUT = path.join(ROOT, 'out');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n2 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(2) : '—');
+const skl = (e) => (e && Number.isFinite(Number(e.skillVsBaseline)) ? (e.skillVsBaseline * 100).toFixed(1) : '—');
 
 function readDirJson(dir) {
   const abs = path.join(ROOT, dir);
@@ -341,8 +342,8 @@ function main() {
       <div class="formula">振幅 =（24h 最高价 − 最低价）÷ 窗口起点开盘价</div>
       <div class="steps">
         <div class="step"><i>1</i><div>取币安 BTC/USDT 的 5 分钟 K 线，回看约 <b>104 天</b>、约 3 万根，只用已收盘的 K 线。</div></div>
-        <div class="step"><i>2</i><div>算最近 12 / 48 / 96 根的对数收益标准差 σ，取历史表现最好的 <b>vol96</b> 当「此刻的波动速度」。</div></div>
-        <div class="step"><i>3</i><div>用 2,468 个历史窗口标定「振幅 ÷ σ」的 10% / 50% / 90% 分位，反推中位数与 80% 区间。</div></div>
+        <div class="step"><i>2</i><div>算最近 12 / 48 / 96 根和 EWMA 四个尺度的对数收益波动率。主脑把 log 振幅 对这四个尺度做<b>分位回归</b>，四个一起用，不再只挑一个。</div></div>
+        <div class="step"><i>3</i><div>2,468 个窗口按时间切三段：训练 60% 拟合、验证 20% 校准区间、测试 20% 只报数——那段模型从没见过。</div></div>
       </div>
     </div>
 
@@ -351,7 +352,17 @@ function main() {
       <div class="mx"><div class="mk">80% 区间实际覆盖</div><div class="mv">${n2(m.holdoutCoverage80Pct)}<span style="font-size:22px">%</span></div></div>
       <div class="mx"><div class="mk">比基线模型好</div><div class="mv good">${m.skillVsBaseline != null ? (m.skillVsBaseline * 100).toFixed(1) : '—'}<span style="font-size:22px">%</span></div></div>
     </div>
-    <div class="note">留出 ${m.holdoutSamples ?? '—'} 个样本做样本外检验，指标每次运行重算，不手改。</div>
+    <div class="note">留出 ${m.holdoutSamples ?? '—'} 个窗口做样本外检验，训练时没用到。指标每次重算，不手改。</div>
+
+    <div class="sec">
+      <div class="st">同一个窗口，三路预测一起发<em>谁好谁坏，结算后见</em></div>
+      <div class="metrics" style="margin-top:12px">
+        <div class="mx"><div class="mk">主脑 HAR<br>比基准好</div><div class="mv good">${skl(m.test?.har)}<span style="font-size:22px">%</span></div></div>
+        <div class="mx"><div class="mk">旧法 ratio<br>比基准好</div><div class="mv">${skl(m.test?.ratio)}<span style="font-size:22px">%</span></div></div>
+        <div class="mx"><div class="mk">基准脑<br>恒定分位</div><div class="mv" style="color:#98a2b3">0<span style="font-size:22px">%</span></div></div>
+      </div>
+      <div class="note" style="margin-top:6px">基准脑不用任何信息，只报历史分位；打不过它，模型就没有意义。</div>
+    </div>
 
     <div class="sec">
       <div class="st">为什么这条记录不能事后改<em>哈希链</em></div>
@@ -365,7 +376,7 @@ function main() {
       </div>
     </div>
 
-    <div class="sec" style="margin-top:30px">
+    <div class="sec" style="margin-top:20px">
       <div class="st">你也可以自己复核<em>三步，不需要相信我</em></div>
       <div class="steps" style="margin-top:14px">
         <div class="step"><i>1</i><div>拉仓库 <b style="font-family:Consolas,monospace;font-size:24px">github.com/xuchuran/btc-vol-forecast</b></div></div>
@@ -374,12 +385,12 @@ function main() {
       </div>
     </div>
 
-    <div class="sec" style="margin-top:26px">
+    <div class="sec" style="margin-top:18px">
       <div class="st">这个模型不做什么<em>边界比能力更值得写出来</em></div>
       <div class="steps" style="margin-top:14px">
         <div class="step"><i>✕</i><div>不预测方向、不给买卖点 —— 只给一个振幅区间。</div></div>
         <div class="step"><i>✕</i><div>不预测具体价格，也不预测哪一分钟会插针。</div></div>
-        <div class="step"><i>!</i><div>80% 区间实测只覆盖 <b>${n2(m.holdoutCoverage80Pct)}%</b>，比名义值窄一点：真实尾部比模型承认的更肥。这条不改数字，只写在卡片上。</div></div>
+        <div class="step"><i>!</i><div>80% 区间实测覆盖 <b>${n2(m.holdoutCoverage80Pct)}%</b>，比名义值窄：尾部更肥。</div></div>
       </div>
     </div>
   </div>
