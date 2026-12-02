@@ -1,0 +1,17 @@
+{
+  "name": "btc-vol-forecast",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Daily, hash-chained, publicly verifiable 24h volatility forecasts for BTCUSDT. No direction calls. No API keys. No dependencies.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "predict": "node src/predict.mjs",
+    "predict:dry": "node src/predict.mjs --dry-run",
+    "settle": "node src/settle.mjs",
+    "verify": "node verify-ledger.mjs"
+  },
+  "license": "MIT"
+}
