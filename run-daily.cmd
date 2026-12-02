@@ -53,7 +53,13 @@ if errorlevel 1 (
   git push
 )
 
-start "" "out\dashboard.html"
+set "DASH=%CD%\out\dashboard.html"
+set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+if exist "%CHROME%" (
+  start "" "%CHROME%" "%DASH%"
+) else (
+  start "" "%DASH%"
+)
 
 echo.
 echo ==========================================================

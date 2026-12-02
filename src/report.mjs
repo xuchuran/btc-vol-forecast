@@ -1,7 +1,10 @@
 // src/report.mjs
-// Builds out/dashboard.html - a single self-contained page, no external assets,
-// that opens by itself after each daily run. Source of truth is the on-disk
-// ledger, never a cached summary.
+// Builds out/dashboard.html - one self-contained page, no external assets.
+// Deliberately avoids CSS variables, grid and modern-only syntax: the file is
+// opened by double click and may land in an old HTML host. Every colour is a
+// literal hex, layout is table/flex with block fallback.
+//
+// Source of truth is the on-disk ledger, never a cached summary.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,7 +42,10 @@ function n2(v) {
   return v === null || v === undefined || Number.isNaN(v) ? '—' : Number(v).toFixed(2);
 }
 
-// UTC+8 wall clock, formatted by hand so the page does not depend on locale.
+function clamp(v, a, b) {
+  return Math.max(a, Math.min(b, v));
+}
+
 function utc8(ms) {
   const d = new Date(ms + 8 * 3600 * 1000);
   const p = (x) => String(x).padStart(2, '0');
@@ -65,13 +71,63 @@ const scorecard = fs.existsSync(scorePath)
   : { settled: 0, pending: predictions.length, metrics: null, history: [] };
 
 const chain = verifyChain(ROOT);
-const now = Date.now();
-const stamp = utc8(now);
+const stamp = utc8(Date.now());
 
 const latest = predictions[0] || null;
 const settledCount = predictions.filter((p) => settlements.has(p.id)).length;
-const pendingCount = predictions.length - settledCount;
 const m = scorecard.metrics || null;
+
+// ---- band gauge geometry ----
+let gauge = '';
+if (latest) {
+  const pr = latest.prediction;
+  const axisMax = Math.max(10, Math.ceil((pr.amplitudeP90Pct || 10) / 2) * 2);
+  const px = (v) => clamp((v / axisMax) * 100, 0, 100);
+  const left = px(pr.amplitudeP10Pct);
+  const right = px(pr.amplitudeP90Pct);
+  const width = Math.max(right - left, 0.8);
+  const med = px(pr.amplitudeMedianPct);
+
+  const ticks = [];
+  for (let i = 0; i <= 5; i++) {
+    const val = (axisMax / 5) * i;
+    ticks.push(
+      `<span class="tick" style="left:${px(val)}%">${val % 1 === 0 ? val : val.toFixed(1)}%</span>`,
+    );
+  }
+
+  gauge = `
+    <div class="gauge">
+      <div class="axis"></div>
+      <div class="band" style="left:${left}%;width:${width}%"></div>
+      <div class="med" style="left:${med}%"></div>
+      <div class="medlbl" style="left:${med}%">中位数 ${n2(pr.amplitudeMedianPct)}%</div>
+      <div class="ticks">${ticks.join('')}</div>
+    </div>`;
+}
+
+const latestCard = latest
+  ? `
+  <div class="hero">
+    <div class="heroL">
+      <div class="eyebrow">最新一条 · ${esc(latest.window.localDateUtc8)}</div>
+      <div class="bignum">${n2(latest.prediction.amplitudeMedianPct)}<span class="pct">%</span></div>
+      <div class="capt">未来 24 小时振幅中位数</div>
+    </div>
+    <div class="heroR">
+      ${gauge}
+      <table class="mini"><tr>
+        <td><div class="mk">80% 区间</div><div class="mv">${n2(latest.prediction.amplitudeP10Pct)}–${n2(latest.prediction.amplitudeP90Pct)}%</div></td>
+        <td><div class="mk">P(&gt;${n2(latest.prediction.largeMoveThresholdPct)}%)</div><div class="mv">${n2(latest.prediction.pLargeMove)}</div></td>
+        <td><div class="mk">区间起</div><div class="mv">${esc(utc8(latest.window.startMs).date)} ${esc(utc8(latest.window.startMs).time)}</div></td>
+      </tr></table>
+    </div>
+  </div>`
+  : `
+  <div class="hero"><div class="heroL">
+    <div class="eyebrow">还没有记录</div>
+    <div class="capt">跑一次 run-daily.cmd 就会生成第一条。</div>
+  </div></div>`;
 
 const rows = predictions
   .slice(0, 40)
@@ -79,36 +135,20 @@ const rows = predictions
     const s = settlements.get(p.id);
     const w = utc8(p.window.startMs);
     const pr = p.prediction;
-    const state = s ? 'settled' : 'pending';
-    const inBand = s ? s.scoring.inBand80 : null;
     const pill = s
-      ? `<span class="pill ${inBand ? 'good' : 'bad'}">${inBand ? '命中' : '落空'}</span>`
+      ? `<span class="pill ${s.scoring.inBand80 ? 'good' : 'bad'}">${s.scoring.inBand80 ? '命中' : '落空'}</span>`
       : '<span class="pill wait">待结算</span>';
     return `<tr>
       <td class="mono">${esc(w.date)} ${esc(w.time)}</td>
-      <td class="mono num">${n2(pr.amplitudeMedianPct)}%</td>
-      <td class="mono num soft">${n2(pr.amplitudeP10Pct)}–${n2(pr.amplitudeP90Pct)}%</td>
-      <td class="mono num soft">${n2(pr.pLargeMove)}</td>
+      <td class="mono r">${n2(pr.amplitudeMedianPct)}%</td>
+      <td class="mono r dim">${n2(pr.amplitudeP10Pct)}–${n2(pr.amplitudeP90Pct)}%</td>
+      <td class="mono r dim">${n2(pr.pLargeMove)}</td>
       <td>${pill}</td>
-      <td class="mono num">${s ? n2(s.realised.amplitudePct) + '%' : '—'}</td>
-      <td class="mono num soft">${s ? n2(s.scoring.absoluteErrorPct) + 'pp' : '—'}</td>
+      <td class="mono r">${s ? n2(s.realised.amplitudePct) + '%' : '—'}</td>
+      <td class="mono r dim">${s ? n2(s.scoring.absoluteErrorPct) + 'pp' : '—'}</td>
     </tr>`;
   })
   .join('\n');
-
-const latestBlock = latest
-  ? `
-    <section class="latest">
-      <div class="lab">最新一条 · ${esc(latest.window.localDateUtc8)} 窗口</div>
-      <div class="big">${n2(latest.prediction.amplitudeMedianPct)}<span class="unit">%</span></div>
-      <div class="sub">振幅中位数预测</div>
-      <div class="grid3">
-        <div><div class="k">80% 区间</div><div class="v mono">${n2(latest.prediction.amplitudeP10Pct)}–${n2(latest.prediction.amplitudeP90Pct)}%</div></div>
-        <div><div class="k">P(振幅 &gt; ${n2(latest.prediction.largeMoveThresholdPct)}%)</div><div class="v mono">${n2(latest.prediction.pLargeMove)}</div></div>
-        <div><div class="k">窗口</div><div class="v mono">${esc(utc8(latest.window.startMs).date)} ${esc(utc8(latest.window.startMs).time)} 起 24 小时</div></div>
-      </div>
-    </section>`
-  : '<section class="latest"><div class="lab">还没有任何记录</div><div class="sub">跑一次 run-daily.cmd 就会出现第一条。</div></section>';
 
 const html = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -117,110 +157,121 @@ const html = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BTC 波动预测 · 每日记录</title>
 <style>
-  :root{
-    --ink:#12141a; --muted:#5b6270; --faint:#8b93a1; --line:#e3e6ec;
-    --accent:#1f5ae0; --soft:#f7f8fa; --good:#0f7a4a; --bad:#b3261e;
-  }
   *{box-sizing:border-box}
   body{
-    margin:0; background:#fff; color:var(--ink);
-    font-family:-apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
-    -webkit-font-smoothing:antialiased;
+    margin:0; background:#f3f4f6; color:#0f1116;
+    font-family:"Segoe UI","Microsoft YaHei",-apple-system,sans-serif;
+    font-size:15px; line-height:1.55;
   }
-  .wrap{max-width:1000px; margin:0 auto; padding:40px 28px 64px}
-  .mono{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace; font-variant-numeric:tabular-nums}
-  header{display:flex; justify-content:space-between; align-items:baseline; gap:16px; border-bottom:1px solid var(--line); padding-bottom:14px}
-  .brand{font-size:12px; letter-spacing:.14em; color:var(--faint)}
-  .stamp{font-size:12px; color:var(--faint)}
-  h1{font-size:30px; line-height:1.25; margin:26px 0 6px; letter-spacing:-.01em}
-  .lede{color:var(--muted); font-size:15px; margin:0 0 28px}
-  .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); border:1px solid var(--line); margin-bottom:28px}
-  .kpi{background:#fff; padding:16px 18px}
-  .kpi .k{font-size:12px; color:var(--muted); margin-bottom:8px}
-  .kpi .v{font-size:26px; font-weight:600; letter-spacing:-.01em}
-  .kpi .v.ok{color:var(--good)}
-  .kpi .v.no{color:var(--bad)}
-  .latest{border:1px solid var(--line); background:var(--soft); padding:22px 24px; margin-bottom:28px}
-  .latest .lab{font-size:12px; letter-spacing:.1em; color:var(--faint)}
-  .latest .big{font-size:56px; font-weight:700; line-height:1.05; letter-spacing:-.02em; margin:10px 0 2px; color:var(--accent); font-variant-numeric:tabular-nums}
-  .latest .unit{font-size:26px; font-weight:600; margin-left:2px}
-  .latest .sub{color:var(--muted); font-size:14px}
-  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:20px; border-top:1px solid var(--line); padding-top:16px}
-  .grid3 .k{font-size:12px; color:var(--muted); margin-bottom:6px}
-  .grid3 .v{font-size:15px}
-  h2{font-size:16px; margin:34px 0 12px; letter-spacing:.02em}
-  table{width:100%; border-collapse:collapse; font-size:14px}
-  thead th{
-    text-align:left; font-size:12px; font-weight:500; color:var(--muted);
-    padding:10px 10px; border-bottom:1px solid var(--ink); white-space:nowrap;
+  .mono{font-family:Consolas,"Cascadia Mono",monospace}
+  .r{text-align:right}
+  .dim{color:#6b7280}
+  .wrap{max-width:980px; margin:0 auto; padding:44px 24px 72px}
+
+  .top{border-bottom:1px solid #dfe3e8; padding-bottom:12px; margin-bottom:0}
+  .top .brand{font-size:11px; letter-spacing:3px; color:#8b93a1; text-transform:uppercase}
+  .top .when{float:right; font-size:11px; color:#8b93a1; letter-spacing:1px}
+
+  h1{font-size:34px; line-height:1.2; margin:26px 0 8px; letter-spacing:-.5px; font-weight:700}
+  .lede{color:#5b6270; margin:0 0 30px; max-width:620px}
+
+  .hero{background:#fff; border:1px solid #e2e5ea; padding:0; margin-bottom:22px}
+  .hero:after{content:""; display:table; clear:both}
+  .heroL{float:left; width:38%; padding:28px 26px; border-right:1px solid #eef0f3}
+  .heroR{float:left; width:62%; padding:28px 26px}
+  .eyebrow{font-size:11px; letter-spacing:2px; color:#8b93a1; text-transform:uppercase; margin-bottom:14px}
+  .bignum{font-size:62px; line-height:1; font-weight:700; letter-spacing:-2px; color:#0f1116}
+  .bignum .pct{font-size:24px; font-weight:600; color:#9aa1ad; margin-left:4px; letter-spacing:0}
+  .capt{font-size:13px; color:#6b7280; margin-top:10px}
+
+  /* band gauge */
+  .gauge{position:relative; height:74px; margin:4px 0 6px}
+  .gauge .axis{position:absolute; left:0; right:0; bottom:26px; height:1px; background:#d7dbe1}
+  .gauge .band{position:absolute; bottom:20px; height:12px; background:#d6e2fb; border-left:2px solid #1f5ae0; border-right:2px solid #1f5ae0}
+  .gauge .med{position:absolute; bottom:16px; width:2px; height:20px; background:#1f5ae0}
+  .gauge .medlbl{position:absolute; top:2px; margin-left:-40px; width:80px; text-align:center; font-size:11px; color:#1f5ae0; font-family:Consolas,monospace}
+  .gauge .ticks{position:absolute; left:0; right:0; bottom:0; height:18px}
+  .gauge .tick{position:absolute; margin-left:-18px; width:36px; text-align:center; font-size:11px; color:#9aa1ad; font-family:Consolas,monospace}
+
+  table.mini{width:100%; border-collapse:collapse; margin-top:6px}
+  table.mini td{padding:10px 12px 0 0; vertical-align:top}
+  .mk{font-size:11px; color:#8b93a1; letter-spacing:.5px; margin-bottom:3px}
+  .mv{font-size:15px; font-family:Consolas,monospace; color:#0f1116}
+
+  table.kpis{width:100%; border-collapse:collapse; margin-bottom:26px; background:#fff; border:1px solid #e2e5ea}
+  table.kpis td{padding:16px 18px; border-right:1px solid #eef0f3; width:25%}
+  table.kpis td.last{border-right:0}
+  .kk{font-size:11px; color:#8b93a1; letter-spacing:1px; text-transform:uppercase; margin-bottom:6px}
+  .kv{font-size:26px; font-weight:600; letter-spacing:-.5px; font-family:Consolas,monospace}
+  .kv.ok{color:#0b7a4b}
+  .kv.no{color:#b3261e}
+
+  h2{font-size:13px; letter-spacing:2px; color:#6b7280; text-transform:uppercase; margin:34px 0 10px; font-weight:600}
+  table.rec{width:100%; border-collapse:collapse; background:#fff; border:1px solid #e2e5ea}
+  table.rec th{
+    text-align:left; font-size:11px; letter-spacing:1px; text-transform:uppercase;
+    color:#8b93a1; font-weight:600; padding:11px 12px; border-bottom:1px solid #dfe3e8; white-space:nowrap;
   }
-  tbody td{padding:11px 10px; border-bottom:1px solid var(--line); white-space:nowrap}
-  tbody tr:hover{background:var(--soft)}
-  .num{text-align:right}
-  .soft{color:var(--muted)}
-  .pill{display:inline-block; font-size:12px; padding:2px 8px; border:1px solid currentColor}
-  .pill.good{color:var(--good)}
-  .pill.bad{color:var(--bad)}
-  .pill.wait{color:var(--faint)}
-  .note{margin-top:26px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; line-height:1.8}
-  .note b{color:var(--ink); font-weight:600}
-  .chain{display:inline-flex; align-items:center; gap:6px}
-  .dot{width:8px; height:8px; border-radius:50%; display:inline-block}
-  .dot.ok{background:var(--good)}
-  .dot.no{background:var(--bad)}
-  code{font-family:"Cascadia Mono",Consolas,monospace; background:var(--soft); padding:1px 6px; border:1px solid var(--line)}
+  table.rec td{padding:11px 12px; border-bottom:1px solid #eef0f3; white-space:nowrap; font-size:14px}
+  table.rec tr:last-child td{border-bottom:0}
+  .pill{display:inline-block; font-size:11px; padding:2px 8px; border:1px solid currentColor; letter-spacing:.5px}
+  .pill.good{color:#0b7a4b}
+  .pill.bad{color:#b3261e}
+  .pill.wait{color:#8b93a1}
+
+  .foot{margin-top:30px; padding-top:18px; border-top:1px solid #dfe3e8; color:#6b7280; font-size:13px}
+  .foot p{margin:0 0 7px}
+  .foot b{color:#0f1116}
+  code{font-family:Consolas,monospace; background:#eceef2; padding:1px 6px; color:#0f1116}
+
   @media (max-width:760px){
-    .kpis{grid-template-columns:repeat(2,1fr)}
-    .grid3{grid-template-columns:1fr}
-    h1{font-size:24px}
-    .latest .big{font-size:44px}
-    .wrap{padding:24px 16px 48px}
+    .heroL,.heroR{float:none; width:100%; border-right:0; border-bottom:1px solid #eef0f3}
+    table.kpis td{width:50%; display:block; float:left; border-bottom:1px solid #eef0f3}
+    h1{font-size:26px}
+    .bignum{font-size:46px}
+    .wrap{padding:26px 14px 48px}
   }
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <header>
-    <div class="brand">BTC VOL FORECAST · 公开可验证记录</div>
-    <div class="stamp">生成于 ${esc(stamp.date)} ${esc(stamp.time)}（UTC+8）</div>
-  </header>
-
-  <h1>BTC 24 小时波动预测</h1>
-  <p class="lede">只预测未来 24 小时的振幅，不预测涨跌。每条记录发布前锁定哈希，任何人都能离线验证。</p>
-
-  <div class="kpis">
-    <div class="kpi"><div class="k">已发布</div><div class="v mono">${predictions.length}</div></div>
-    <div class="kpi"><div class="k">已结算</div><div class="v mono">${settledCount}</div></div>
-    <div class="kpi"><div class="k">80% 区间覆盖率</div><div class="v mono">${m ? n2(m.coverage80Pct) + '%' : '—'}</div></div>
-    <div class="kpi"><div class="k">哈希链</div><div class="v ${chain.ok ? 'ok' : 'no'}"><span class="chain"><span class="dot ${chain.ok ? 'ok' : 'no'}"></span>${chain.ok ? 'PASS' : 'FAIL'}</span></div></div>
+  <div class="top">
+    <span class="when">${esc(stamp.date)} ${esc(stamp.time)} UTC+8</span>
+    <span class="brand">BTC Vol Forecast · Public Ledger</span>
   </div>
 
-  ${latestBlock}
+  <h1>BTC 24 小时波动预测</h1>
+  <p class="lede">只预测未来 24 小时的振幅，不预测涨跌。每条记录发布前锁定哈希，任何人都能离线复算验证。</p>
 
-  <h2>每日记录${predictions.length > 40 ? '（最近 40 条）' : ''}</h2>
-  <table>
-    <thead>
-      <tr>
-        <th>窗口开始（UTC+8）</th>
-        <th class="num">振幅中位数</th>
-        <th class="num">80% 区间</th>
-        <th class="num">P(大波动)</th>
-        <th>结果</th>
-        <th class="num">实际振幅</th>
-        <th class="num">误差</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rows || '<tr><td colspan="7" class="soft">还没有记录。</td></tr>'}
-    </tbody>
+  <table class="kpis"><tr>
+    <td><div class="kk">已发布</div><div class="kv">${predictions.length}</div></td>
+    <td><div class="kk">已结算</div><div class="kv">${settledCount}</div></td>
+    <td><div class="kk">80% 覆盖率</div><div class="kv">${m ? n2(m.coverage80Pct) + '%' : '—'}</div></td>
+    <td class="last"><div class="kk">哈希链</div><div class="kv ${chain.ok ? 'ok' : 'no'}">${chain.ok ? 'PASS' : 'FAIL'}</div></td>
+  </tr></table>
+
+  ${latestCard}
+
+  <h2>每日记录${predictions.length > 40 ? ' · 最近 40 条' : ''}</h2>
+  <table class="rec">
+    <tr>
+      <th>窗口开始 UTC+8</th>
+      <th class="r">振幅中位数</th>
+      <th class="r">80% 区间</th>
+      <th class="r">P(大波动)</th>
+      <th>结果</th>
+      <th class="r">实际振幅</th>
+      <th class="r">误差</th>
+    </tr>
+    ${rows || '<tr><td colspan="7" class="dim">还没有记录。</td></tr>'}
   </table>
 
-  <div class="note">
+  <div class="foot">
     <p><b>平均绝对误差</b> ${m ? n2(m.maePct) + ' 个百分点' : '待积累'}　·　<b>大波动 Brier</b> ${m ? n2(m.brierLargeMove) : '待积累'}　·　<b>预测与实际相关</b> ${m ? n2(m.correlationPredictedVsActual) : '待积累'}</p>
-    <p>链上共 ${chain.entries} 条记录，头部哈希 <code>${esc(String(chain.head || '').slice(0, 16))}…</code>。窗口没走完不算成绩，不做任何回填。</p>
-    <p>自己验证：<code>node verify-ledger.mjs</code>　·　仓库 github.com/xuchuran/btc-vol-forecast</p>
-    <p>这不是投资建议，不预测方向，不承诺收益。</p>
+    <p>链上 ${chain.entries} 条记录，头部哈希 <code>${esc(String(chain.head || '').slice(0, 16))}…</code>。窗口没走完不算成绩，不做任何回填。</p>
+    <p>自己验证：<code>node verify-ledger.mjs</code>　仓库 github.com/xuchuran/btc-vol-forecast</p>
+    <p>研究记录，不是投资建议，不预测方向，不承诺收益。</p>
   </div>
 
 </div>
@@ -232,4 +283,4 @@ fs.mkdirSync(OUT, { recursive: true });
 const file = path.join(OUT, 'dashboard.html');
 fs.writeFileSync(file, html, 'utf8');
 console.log(`[report] wrote ${file}`);
-console.log(`[report] predictions=${predictions.length} settled=${settledCount} pending=${pendingCount} chain=${chain.ok ? 'PASS' : 'FAIL'}`);
+console.log(`[report] predictions=${predictions.length} settled=${settledCount} pending=${predictions.length - settledCount} chain=${chain.ok ? 'PASS' : 'FAIL'}`);
