@@ -279,84 +279,139 @@ const html = `<!DOCTYPE html>
 </html>
 `;
 
-// ---------- share card: fixed 1600x900 canvas, English labels for X ----------
+// ---------- share card: fixed 1600x900 canvas, bilingual, built for X ----------
+// Type is deliberately large: X shows this at roughly a third of its pixel size,
+// so anything under 26px here turns to mush on a phone.
 const X0 = 90;
 const AX = 1420;
+const RX = 990;
+const GY = 556;
+
 let cardGauge = '';
 let bigNum = '—';
-let cardSub = 'no record yet';
+let cardWindow = '';
+let cardRows = '';
+let cardProof = '';
+
 if (latest) {
   const pr = latest.prediction;
+  const cal = latest.calibration || {};
+  const inp = latest.inputs || {};
+  const w0 = utc8(latest.window.startMs);
+  const w1 = utc8(latest.window.endMs);
+
   const axisMax = Math.max(10, Math.ceil((pr.amplitudeP90Pct || 10) / 2) * 2);
   const cx = (v) => clamp((v / axisMax) * 100, 0, 100) * (AX / 100) + X0;
-  const l = cx(pr.amplitudeP10Pct);
-  const r = cx(pr.amplitudeP90Pct);
-  const med = cx(pr.amplitudeMedianPct);
+  const lx = cx(pr.amplitudeP10Pct);
+  const rx = cx(pr.amplitudeP90Pct);
+  const md = cx(pr.amplitudeMedianPct);
 
   let ticks = '';
   for (let i = 0; i <= 5; i++) {
-    const val = (axisMax / 5) * i;
-    const pos = cx(val);
-    ticks += `<div style="position:absolute;left:${pos - 30}px;top:722px;width:60px;text-align:center;font-family:Consolas,monospace;font-size:20px;color:#6b7688">${val % 1 === 0 ? val + '%' : val.toFixed(1) + '%'}</div>`;
+    const v = (axisMax / 5) * i;
+    ticks += `<div style="position:absolute;left:${cx(v) - 40}px;top:${GY + 62}px;width:80px;text-align:center;font-size:27px;color:#7b8598">${v % 1 === 0 ? v : v.toFixed(1)}%</div>`;
   }
 
   cardGauge = `
-    <div style="position:absolute;left:${X0}px;top:596px;width:${AX}px;height:130px">
-      <div style="position:absolute;left:0;top:44px;width:${AX}px;height:1px;background:#2a3446"></div>
-      <div style="position:absolute;left:${l}px;top:30px;width:${Math.max(r - l, 4)}px;height:28px;background:#1c2f52;border-left:3px solid #4d8dff;border-right:3px solid #4d8dff"></div>
-      <div style="position:absolute;left:${med - 2}px;top:22px;width:4px;height:44px;background:#4d8dff"></div>
-      <div style="position:absolute;left:${med - 110}px;top:-44px;width:220px;text-align:center;font-family:Consolas,monospace;font-size:22px;color:#4d8dff">median ${n2(pr.amplitudeMedianPct)}%</div>
-    </div>
+    <div style="position:absolute;left:${X0}px;top:${GY - 46}px;font-size:26px;color:#8b95a7">振幅分布 · 80% 区间与中位数</div>
+    <div style="position:absolute;left:${X0}px;top:${GY + 34}px;width:${AX}px;height:1px;background:#2b3448"></div>
+    <div style="position:absolute;left:${lx}px;top:${GY + 20}px;width:${Math.max(rx - lx, 4)}px;height:30px;background:#1d3054;border-left:3px solid #5b8dff;border-right:3px solid #5b8dff"></div>
+    <div style="position:absolute;left:${md - 2}px;top:${GY + 12}px;width:4px;height:46px;background:#5b8dff"></div>
     ${ticks}`;
 
-  bigNum = n2(pr.amplitudeMedianPct) + '<span style="position:relative;top:-50px;font-size:76px;color:#6b7688">%</span>';
-  cardSub = `window ${esc(utc8(latest.window.startMs).date)} ${esc(utc8(latest.window.startMs).time)} → 24h`;
+  bigNum = n2(pr.amplitudeMedianPct) + '<span style="position:relative;top:-58px;font-size:84px;color:#6f7a8c">%</span>';
+
+  cardWindow = `${esc(w0.date)} ${esc(w0.time)} → ${esc(w1.date)} ${esc(w1.time)}`;
+
+  const rows = [
+    ['80% 可信区间', `${n2(pr.amplitudeP10Pct)}% – ${n2(pr.amplitudeP90Pct)}%`],
+    [`振幅 &gt; ${pr.largeMoveThresholdPct}% 的几率`, n2(pr.pLargeMove)],
+    ['链条状态', `${chain.ok ? 'PASS' : 'FAIL'} · 第 ${chain.entries} 条`],
+    ['窗口起点 BTC 价格', inp.lastClose ? Number(inp.lastClose).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'],
+  ];
+
+  // once a window closes, its outcome is the most convincing line on the card
+  const hist = scorecard.history || [];
+  const lastS = hist.length ? hist[hist.length - 1] : null;
+  if (lastS) {
+    rows.push([
+      '上一条已结算',
+      `${n2(lastS.forecastMedianPct)}% → ${n2(lastS.realisedPct)}% ${lastS.inBand80 ? '命中' : '落空'}`,
+    ]);
+  }
+  const rowH = lastS ? 60 : 64;
+
+  cardRows = rows
+    .map((r, i) => {
+      const y = 168 + i * rowH;
+      return `
+    <div style="position:absolute;left:${RX}px;top:${y}px;width:${X0 + AX - RX}px;height:1px;background:#222b3b"></div>
+    <div style="position:absolute;left:${RX}px;top:${y + 20}px;font-size:26px;color:#8b95a7">${r[0]}</div>
+    <div style="position:absolute;right:${X0}px;top:${y + 12}px;font-size:34px;color:#f4f7fc;text-align:right">${r[1]}</div>`;
+    })
+    .join('');
+
+  const proof = [
+    ['模型', `VOL_V1 · ${esc(inp.estimator || 'vol96')}`],
+    ['样本外平均误差', cal.holdoutMaePp ? `${n2(cal.holdoutMaePp)} 个百分点` : '—'],
+    ['80% 区间覆盖率', cal.holdoutCoverage80Pct ? `${n2(cal.holdoutCoverage80Pct)}%` : '—'],
+    ['比基线好', cal.skillVsBaseline ? `+${(cal.skillVsBaseline * 100).toFixed(1)}%` : '—'],
+  ];
+  cardProof = proof
+    .map((p, i) => {
+      const x = X0 + i * 358;
+      return `
+    <div style="position:absolute;left:${x}px;top:700px;font-size:24px;color:#7b8598">${p[0]}</div>
+    <div style="position:absolute;left:${x}px;top:734px;font-size:38px;color:#f4f7fc">${p[1]}</div>`;
+    })
+    .join('');
 }
 
-const cardPr = latest ? latest.prediction : null;
-
 const cardHtml = `<!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>BTC vol forecast card</title>
+<title>BTC 波动预报卡片</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
-  html,body{width:1600px;height:900px;overflow:hidden}
+  html{width:1600px;height:900px;overflow:hidden;background:#0a0e15}
+  body{width:1600px;height:900px;overflow:hidden}
   body{
-    background:#0b0f17;
-    background:radial-gradient(1200px 640px at 18% -10%, #17233c 0%, #0b0f17 62%);
-    color:#f2f4f8;
-    font-family:"Segoe UI","Microsoft YaHei",sans-serif;
+    background:#0a0e15;
+    background:radial-gradient(1180px 620px at 14% -12%, #182741 0%, #0a0e15 62%);
+    color:#f4f7fc;
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased;
   }
   .mono{font-family:Consolas,"Cascadia Mono",monospace}
 </style>
 </head>
 <body>
-  <div style="position:absolute;left:${X0}px;top:62px;width:6px;height:22px;background:#4d8dff"></div>
-  <div style="position:absolute;left:${X0 + 20}px;top:60px;font-size:19px;letter-spacing:5px;color:#8b95a7">BTC VOL FORECAST · PUBLIC LEDGER</div>
-  <div style="position:absolute;right:${X0}px;top:62px;font-size:19px;letter-spacing:2px;color:#6b7688" class="mono">${esc(stamp.date)} ${esc(stamp.time)} UTC+8</div>
+  <div style="position:absolute;left:${X0}px;top:52px;width:6px;height:28px;background:#5b8dff"></div>
+  <div style="position:absolute;left:${X0 + 22}px;top:48px;font-size:25px;letter-spacing:4px;color:#dce4f2">BTC 波动预报</div>
+  <div style="position:absolute;left:${X0 + 22}px;top:82px;font-size:19px;letter-spacing:3px;color:#6e7a8e">PUBLIC LEDGER · 公开可验证记录</div>
+  <div style="position:absolute;right:${X0}px;top:52px;font-size:23px;color:#8b95a7;letter-spacing:1px;text-align:right" class="mono">生成于 ${esc(stamp.date)} ${esc(stamp.time)}<br><span style="font-size:17px;color:#5f6a7d">UTC+8</span></div>
 
-  <div style="position:absolute;left:${X0}px;top:186px;font-size:22px;letter-spacing:4px;color:#8b95a7">24H AMPLITUDE · MEDIAN</div>
-  <div style="position:absolute;left:${X0 - 8}px;top:238px;font-size:196px;line-height:1;font-weight:700;letter-spacing:-6px" class="mono">${bigNum}</div>
-  <div style="position:absolute;left:${X0}px;top:508px;font-size:24px;color:#8b95a7" class="mono">${cardSub}</div>
+  <div style="position:absolute;left:${X0}px;top:104px;width:${AX}px;height:1px;background:#2b3448"></div>
+
+  <div style="position:absolute;left:${X0}px;top:158px;font-size:32px;color:#9aa6ba">未来 24 小时振幅中位数　<span style="font-size:19px;letter-spacing:4px;color:#5f6a7d">24H MEDIAN</span></div>
+  <div style="position:absolute;left:${X0 - 6}px;top:200px;font-size:206px;line-height:1;font-weight:700;letter-spacing:-6px">${bigNum}</div>
+  <div style="position:absolute;left:${X0}px;top:432px;font-size:27px;color:#8b95a7" class="mono">${cardWindow}</div>
+
+  ${cardRows}
 
   ${cardGauge}
 
-  <div style="position:absolute;left:${X0}px;top:770px;width:${AX}px;height:1px;background:#232c3d"></div>
+  <div style="position:absolute;left:${X0}px;top:684px;width:${AX}px;height:1px;background:#1e2634"></div>
+  ${cardProof}
 
-  <div style="position:absolute;left:${X0}px;top:798px;font-size:20px;letter-spacing:2px;color:#6b7688">80% BAND</div>
-  <div style="position:absolute;left:${X0}px;top:826px;font-size:30px" class="mono">${cardPr ? n2(cardPr.amplitudeP10Pct) + '%–' + n2(cardPr.amplitudeP90Pct) + '%' : '—'}</div>
+  <div style="position:absolute;left:${X0}px;top:806px;width:${AX}px;height:1px;background:#1e2634"></div>
+  <div style="position:absolute;left:${X0}px;top:826px;font-size:24px;color:#8b95a7" class="mono">github.com/xuchuran/btc-vol-forecast</div>
+  <div style="position:absolute;left:${X0}px;top:858px;font-size:19px;color:#5f6a7d">验证：node verify-ledger.mjs　·　记录发布后不可修改</div>
 
-  <div style="position:absolute;left:${X0 + 380}px;top:798px;font-size:20px;letter-spacing:2px;color:#6b7688">P(&gt;${cardPr ? n2(cardPr.largeMoveThresholdPct) : '2'}%)</div>
-  <div style="position:absolute;left:${X0 + 380}px;top:826px;font-size:30px" class="mono">${cardPr ? n2(cardPr.pLargeMove) : '—'}</div>
-
-  <div style="position:absolute;left:${X0 + 700}px;top:798px;font-size:20px;letter-spacing:2px;color:#6b7688">LEDGER</div>
-  <div style="position:absolute;left:${X0 + 700}px;top:826px;font-size:30px;color:${chain.ok ? '#35c27a' : '#f0665d'}" class="mono">${chain.ok ? 'PASS' : 'FAIL'} · ${chain.entries}</div>
-
-  <div style="position:absolute;right:${X0}px;top:806px;text-align:right">
-    <div style="font-size:20px;color:#8b95a7" class="mono">github.com/xuchuran/btc-vol-forecast</div>
-    <div style="font-size:17px;color:#5a6577;margin-top:6px">amplitude only · no direction call · not investment advice</div>
+  <div style="position:absolute;right:${X0}px;top:828px;text-align:right">
+    <div style="font-size:23px;color:#8b95a7">只预测振幅，不预测方向</div>
+    <div style="font-size:18px;color:#5f6a7d;margin-top:5px">研究记录 · 不构成投资建议</div>
   </div>
 </body>
 </html>
