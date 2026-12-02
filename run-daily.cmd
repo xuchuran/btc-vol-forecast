@@ -90,7 +90,11 @@ if exist "out\tweet.txt" (
   powershell -NoProfile -Command "Set-Clipboard -Value (Get-Content -Raw -Encoding UTF8 '%CD%\out\tweet.txt')" >nul 2>&1
   if not errorlevel 1 echo [ok] tweet text is already in your clipboard
 )
-if exist "out\card.png" start "" explorer /select,"%CD%\out\card.png"
+if exist "out\card.png" copy /y "out\card.png" "%USERPROFILE%\Desktop\BTC-card.png" >nul 2>&1
+if exist "%USERPROFILE%\Desktop\BTC-card.png" (
+  echo [ok] card copied to Desktop as BTC-card.png
+  start "" explorer /select,"%USERPROFILE%\Desktop\BTC-card.png"
+)
 
 echo.
 echo.
@@ -100,8 +104,8 @@ if exist "out\tweet.txt" type "out\tweet.txt"
 echo.
 echo ====================================================================
 echo.
-echo   image : out\card.png  - already selected in the folder window
-echo   paste : Ctrl+V into the X compose box
+echo   image : BTC-card.png on your Desktop (already selected in the window)
+echo   paste : Ctrl+V the text, then click the image icon and pick BTC-card.png
 echo.
 pause
 exit /b 0
