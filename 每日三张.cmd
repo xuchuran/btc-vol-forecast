@@ -43,6 +43,10 @@ echo [3b/4] build the file gallery page (viewer only)
 "%NODE%" src\gallery.mjs
 if errorlevel 1 goto fail
 
+REM The gallery is served over loopback: /dl/<file> answers with
+REM Content-Disposition: attachment, so "Download" is a real download with no
+REM script involved. The service is detached (no window to keep open) and also
+REM starts at logon, so the buttons keep working hours later.
 echo [4/4] copy to Desktop and open the gallery
 for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set "DAY=%%d"
 set "DEST=%DESK%\btc-vol-forecast\%DAY%"
@@ -55,15 +59,13 @@ copy /y "%CD%\out\gallery.html" "%DEST%\" >nul 2>&1
 if exist "%DEST%\card-stack.png" echo   saved to Desktop\btc-vol-forecast\%DAY%
 if not exist "%DEST%\card-stack.png" echo   desktop copy failed - images are still in out\
 
-REM A file:// page cannot start a download reliably: Chrome shows the picture
-REM instead, and some viewers never run scripts. So serve the gallery over
-REM loopback. /dl/<file> answers with Content-Disposition: attachment, which is
-REM a real download with no script involved at all.
+"%NODE%" src\open-gallery.mjs
+if errorlevel 1 goto fail
 echo.
-echo   Gallery: http://127.0.0.1:8791  (opens by itself)
-echo   Keep this window open while you download; close it to stop the server.
+echo   Done - the gallery opened in your browser. Click Download to save.
+echo   Saved copies: Desktop\btc-vol-forecast\%DAY%
 echo.
-"%NODE%" src\serve.mjs
+ping -n 3 127.0.0.1 >nul
 exit /b 0
 
 :fail

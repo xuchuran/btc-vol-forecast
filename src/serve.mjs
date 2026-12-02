@@ -19,6 +19,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'out');
 const IDLE_MS = 30 * 60 * 1000;
+// BTC_QUIET=1 -> run as a background service: no console, no auto-opened tab,
+// no idle exit. Started at logon so 127.0.0.1:8791 is always answering.
+const QUIET = process.env.BTC_QUIET === '1';
 
 function readJson(p, f) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '')); } catch { return f; } }
 function utc8(ms) { return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10); }
@@ -71,7 +74,7 @@ const page = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
   <div class="hint">
     点「下载」直接存进默认下载目录（一般是 <code>下载</code> 文件夹）。<br>
     四张原图同时已经在 <code>桌面\\btc-vol-forecast\\${day}\\</code>，不下载也能直接拿。<br>
-    关掉那个黑色的命令窗口，这个页面就会停止；下次双击再开。
+    后台服务常驻，不用开任何窗口；真连不上就双击一次桌面的 BTC波动预测-每日三张。
   </div>
 </div></body></html>`;
 
@@ -110,10 +113,10 @@ function listen(port) {
   const srv = http.createServer(handler);
   srv.on('error', (e) => {
     if (e.code === 'EADDRINUSE') {
-      // an earlier gallery window is still alive - it serves the same out/ folder,
-      // so just reuse it instead of opening a second port
+      // an earlier gallery service is still alive - it serves the same out/
+      // folder, so just reuse it instead of opening a second port
       console.log(`[serve] port ${port} busy, reusing the running gallery`);
-      open(`http://127.0.0.1:${port}/`);
+      if (!QUIET) open(`http://127.0.0.1:${port}/`);
       setTimeout(() => process.exit(0), 600);
       return;
     }
@@ -122,17 +125,17 @@ function listen(port) {
   });
   srv.listen(port, '127.0.0.1', () => {
     const url = `http://127.0.0.1:${port}/`;
-    console.log('');
-    console.log(`  BTC volatility cards  ${day}`);
-    console.log(`  gallery: ${url}`);
-    console.log('  click Download to save; close this window to stop.');
-    console.log('');
-    open(url);
+    console.log(`[serve] ${url}  cards for ${day}`);
+
+    // QUIET: background service started at logon. Nobody is watching a console,
+    // so it must not open tabs and must not exit while the machine is idle -
+    // otherwise a Download click later in the day hits ERR_CONNECTION_REFUSED.
+    if (!QUIET) open(url);
 
     let last = Date.now();
     srv.on('request', () => { last = Date.now(); });
     setInterval(() => {
-      if (Date.now() - last > IDLE_MS) { console.log('[serve] idle 30 min, bye'); process.exit(0); }
+      if (!QUIET && Date.now() - last > IDLE_MS) { console.log('[serve] idle 30 min, bye'); process.exit(0); }
     }, 60000);
     process.on('SIGINT', () => process.exit(0));
   });

@@ -101,9 +101,9 @@ const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
     </div>
   </div>
   <div class="hint">
-    <b>下载</b>：按钮指向 <code>http://127.0.0.1:${PORT}/dl/…</code>，那是真下载（不是打开图片）。
-    前提是双击后弹出的那个<b>黑色命令窗口还开着</b>；关了它，下载就会提示“无法访问此网站”，
-    再双击一次快捷方式即可。<br>
+    <b>下载</b>：按钮指向 <code>http://127.0.0.1:${PORT}/dl/…</code>，那是真下载（不是打开图片），
+    用的是本地后台服务，<b>不需要开着任何窗口</b>，开机后一直在跑。<br>
+    万一提示“无法访问此网站”：双击一次桌面的 <b>BTC波动预测-每日三张</b> 就会把它拉起来。<br>
     <b>不等下载也行</b>：四张原图已经在 <a href="${folderUrl}">桌面\\btc-vol-forecast\\${day}</a> 里，直接拿去发就行。
   </div>
 </div>
