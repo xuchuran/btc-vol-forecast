@@ -50,23 +50,30 @@ echo [4/7] build dashboard
 if errorlevel 1 goto fail
 echo.
 
+echo [4b/7] refresh the 30-day amplitude history used by the cards
+"%NODE%" src\history.mjs
+if errorlevel 1 echo [warn] history refresh failed - the cards will reuse the last snapshot
+echo.
+
 echo [5/7] build tweet text
 "%NODE%" src\tweet.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [6/7] render share card (1600x900)
+echo [6/7] render the 3 share cards (1080x1920) + tall X version
+"%NODE%" src\card.mjs
 set "CARDURL=file:///%~dp0out/card.html"
 set "CARDURL=%CARDURL:\=/%"
 if defined CHROME (
-  "%CHROME%" --headless --disable-gpu --no-sandbox --hide-scrollbars --force-device-scale-factor=2 --user-data-dir="%TEMP%\volfc-shot" --window-size=1600,900 --screenshot="%~dp0out\card.png" "%CARDURL%" >nul 2>&1
+  for %%N in (1 2 3) do "%CHROME%" --headless --disable-gpu --no-sandbox --hide-scrollbars --force-device-scale-factor=2 --user-data-dir="%TEMP%\volfc-shot" --window-size=1080,1920 --screenshot="%~dp0out\card-%%N.png" "file:///%~dp0out/card-%%N.html" >nul 2>&1
   ping -n 3 127.0.0.1 >nul
 )
-if exist "out\card.png" (
-  echo [ok] out\card.png is ready
+if exist "out\card-3.png" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "src\stack.ps1" "%~dp0."
+  echo [ok] out\card-1..3.png and card-stack.png are ready
 ) else (
-  echo [skip] card.png not created; Chrome headless is unavailable.
-  echo        Open out\card.html in Chrome and screenshot it by hand.
+  echo [skip] cards not created; Chrome headless is unavailable.
+  echo        Double-click 每日三张.cmd instead.
 )
 echo.
 
@@ -90,10 +97,17 @@ if exist "out\tweet.txt" (
   powershell -NoProfile -Command "Set-Clipboard -Value (Get-Content -Raw -Encoding UTF8 '%CD%\out\tweet.txt')" >nul 2>&1
   if not errorlevel 1 echo [ok] tweet text is already in your clipboard
 )
-if exist "out\card.png" copy /y "out\card.png" "%USERPROFILE%\Desktop\BTC-card.png" >nul 2>&1
-if exist "%USERPROFILE%\Desktop\BTC-card.png" (
-  echo [ok] card copied to Desktop as BTC-card.png
-  start "" explorer /select,"%USERPROFILE%\Desktop\BTC-card.png"
+if exist "out\card-1.png" (
+  for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set "DAY=%%d"
+  set "DEST=%USERPROFILE%\Desktop\btc-vol-forecast\%DAY%"
+  if not exist "%DEST%" mkdir "%DEST%" >nul 2>&1
+  copy /y "out\card-1.png" "%DEST%\" >nul 2>&1
+  copy /y "out\card-2.png" "%DEST%\" >nul 2>&1
+  copy /y "out\card-3.png" "%DEST%\" >nul 2>&1
+  copy /y "out\card-stack.png" "%DEST%\" >nul 2>&1
+  copy /y "out\tweet.txt" "%DEST%\caption.txt" >nul 2>&1
+  echo [ok] cards copied to Desktop\btc-vol-forecast\%DAY%
+  start "" explorer /select,"%DEST%\card-stack.png"
 )
 
 echo.
