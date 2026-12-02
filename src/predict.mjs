@@ -181,6 +181,14 @@ async function main() {
 }
 
 main().catch((e) => {
+  // Re-running inside the same 5m window is not an error: the record for that
+  // window already exists and must never be overwritten. Treat as a no-op so a
+  // double click does not look like a crash.
+  if (/refusing to overwrite existing record/i.test(e.message)) {
+    console.log('');
+    console.log('[predict] this window is already published - nothing to do (no record touched).');
+    return;
+  }
   console.error('FATAL:', e.message);
   process.exit(1);
 });
