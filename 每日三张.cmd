@@ -49,10 +49,12 @@ copy /y "%CD%\out\card-1.png" "%DEST%\" >nul 2>&1
 copy /y "%CD%\out\card-2.png" "%DEST%\" >nul 2>&1
 copy /y "%CD%\out\card-3.png" "%DEST%\" >nul 2>&1
 copy /y "%CD%\out\card-stack.png" "%DEST%\" >nul 2>&1
+copy /y "%CD%\out\gallery.html" "%DEST%\" >nul 2>&1
+copy /y "%CD%\out\gallery-data.js" "%DEST%\" >nul 2>&1
 if exist "%DEST%\card-stack.png" echo   saved to Desktop\btc-vol-forecast\%DAY%
 if not exist "%DEST%\card-stack.png" echo   desktop copy failed - images are still in out\
 
-start "" "%CD%\out\gallery.html"
+start "" "%DEST%\gallery.html"
 
 echo.
 echo   Done: 3 cards + 1 tall image, opened in the browser.

@@ -1,10 +1,14 @@
 // src/gallery.mjs
-// Builds out/gallery.html AFTER the PNGs exist.
+// Builds the gallery shown after a double-click.
 //
-// Why base64: on a file:// page Chrome ignores <a download> for a relative
-// href and simply navigates to the image. Inlining each PNG as a data: URI
-// makes the download attribute work, so the button really saves a file.
-// Each image is embedded once, shared by the <img> and the button via JS.
+// Two hard-won rules for a page opened straight off the disk (file://):
+//   1. <img src="card-1.png"> with a relative path always renders; inlining the
+//      PNG as a data: URI does not survive every viewer and stalls big pages.
+//   2. <a download href="card-1.png"> is ignored by Chrome on file:// - it just
+//      navigates to the picture. So the download button builds a Blob from an
+//      embedded copy of the bytes (kept in gallery-data.js, loaded on demand).
+//
+// Output: out/gallery.html (small) + out/gallery-data.js (the payload).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,8 +22,7 @@ function readJson(p, fallback) {
 }
 
 function utc8(ms) {
-  const iso = new Date(ms + 8 * 3600 * 1000).toISOString();
-  return iso.slice(0, 10);
+  return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 const predDir = path.join(ROOT, 'predictions');
@@ -33,31 +36,34 @@ const day = latest ? utc8(latest.window.startMs) : new Date().toISOString().slic
 const pr = latest?.prediction || {};
 const f2 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(2) : '—');
 
-const items = [
+const cards = [
   { k: 1, file: 'card-1.png', name: 'BTC-1-今天.png', label: '1/3 今天：哪个市场、多少' },
   { k: 2, file: 'card-2.png', name: 'BTC-2-过去30天.png', label: '2/3 过去 30 天，每天晃多少' },
   { k: 3, file: 'card-3.png', name: 'BTC-3-怎么算的.png', label: '3/3 这个数怎么算、怎么复核' },
-  { k: 4, file: 'card-stack.png', name: 'BTC-X长图.png', label: 'X 用：三张连成一张（1080×5760）', wide: true },
 ];
+const stack = { k: 4, file: 'card-stack.png', name: 'BTC-X长图.png', label: 'X 用：三张连成一张（1080×5760）' };
 
-const pair = {};
-for (const it of items) {
-  const p = path.join(OUT, it.file);
-  if (!fs.existsSync(p)) {
+for (const it of [...cards, stack]) {
+  if (!fs.existsSync(path.join(OUT, it.file))) {
     console.error(`[gallery] missing ${it.file} - render the cards first`);
     process.exit(1);
   }
-  pair[it.k] = 'data:image/png;base64,' + fs.readFileSync(p).toString('base64');
 }
 
-const tiles = items.filter((i) => !i.wide).map((it) => `
-    <div class="card">
-      <img data-k="${it.k}" alt="${it.label}">
-      <div class="cap"><span>${it.label}</span>
-        <a class="dl" href="#" data-k="${it.k}" data-name="${it.name}">下载 PNG</a></div>
-    </div>`).join('');
+// payload for the buttons only; the page itself stays tiny
+const payload = {};
+for (const it of [...cards, stack]) {
+  payload[it.k] = 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, it.file)).toString('base64');
+}
+fs.writeFileSync(path.join(OUT, 'gallery-data.js'),
+  'window.BTC_IMG = ' + JSON.stringify(payload) + ';\n', 'utf8');
 
-const stack = items.find((i) => i.wide);
+const tile = (it) => `
+      <div class="card">
+        <img src="${it.file}" alt="${it.label}">
+        <div class="cap"><span>${it.label}</span>
+          <a class="dl" href="#" data-k="${it.k}" data-name="${it.name}">下载</a></div>
+      </div>`;
 
 const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>BTC 波动预报 · ${day}</title>
@@ -67,60 +73,54 @@ const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
   .wrap{max-width:1580px;margin:0 auto;padding:34px 24px 90px}
   h1{font-size:29px;margin:0 0 8px}
   .meta{color:#667085;font-size:16px;margin-bottom:24px}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;align-items:start}
-  .card,.stack{background:#fff;border-radius:14px;box-shadow:0 6px 22px rgba(15,23,42,.08);overflow:hidden}
-  .card img{display:block;width:100%}
-  .cap{padding:13px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;
+  .grid{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+  .card{flex:1 1 30%;min-width:280px;background:#fff;border-radius:14px;box-shadow:0 6px 22px rgba(15,23,42,.08);overflow:hidden}
+  .card img{display:block;width:100%;height:auto;background:#f8fafc}
+  .cap{padding:12px 15px;display:flex;justify-content:space-between;align-items:center;gap:10px;
        font-size:15px;color:#475467;border-top:1px solid #eef1f6}
-  .dl{flex:none;background:#0f172a;color:#fff;text-decoration:none;padding:9px 15px;border-radius:8px;font-size:14px}
+  .dl{flex:none;background:#0f172a;color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:14px}
   .dl:active{transform:translateY(1px)}
-  .stack{margin-top:32px}
-  .stack img{display:block;width:100%}
-  .hint{color:#98a2b3;font-size:14px;line-height:1.7;margin-top:14px}
+  .stack{flex:1 1 100%;background:#fff;border-radius:14px;box-shadow:0 6px 22px rgba(15,23,42,.08);overflow:hidden}
+  .stack img{display:block;width:100%;height:auto;background:#f8fafc}
+  .hint{color:#98a2b3;font-size:14px;line-height:1.8;margin-top:16px}
   code{background:#eef1f6;border-radius:4px;padding:2px 6px;font-size:13px}
 </style></head><body><div class="wrap">
   <h1>BTC 波动预报 · ${day}</h1>
   <div class="meta">中位数 ${f2(pr.amplitudeMedianPct)}% · 80% 区间 ${f2(pr.amplitudeP10Pct)}–${f2(pr.amplitudeP90Pct)}% · 三张竖图 + 一张 X 长图</div>
-  <div class="grid">${tiles}
+  <div class="grid">${cards.map(tile).join('')}
+    <div class="stack">
+      <img src="${stack.file}" alt="${stack.label}">
+      <div class="cap"><span>${stack.label}</span>
+        <a class="dl" href="#" data-k="${stack.k}" data-name="${stack.name}">下载长图</a></div>
+    </div>
   </div>
-  <div class="stack">
-    <img data-k="${stack.k}" alt="${stack.label}">
-    <div class="cap"><span>${stack.label}</span>
-      <a class="dl" href="#" data-k="${stack.k}" data-name="${stack.name}">下载长图</a></div>
+  <div class="hint">
+    点「下载」→ 存进浏览器的下载目录（一般是 <code>下载</code> 文件夹），再拖到桌面。<br>
+    按钮没反应就用右键「图片另存为」。四张原图也已经复制到 <code>桌面\\btc-vol-forecast\\${day}\\</code>。
   </div>
-  <div class="hint">点「下载」会直接存进浏览器的下载目录（一般是 <code>下载</code> 文件夹），之后拖到桌面即可。<br>
-  同样的四张图已经被复制到 <code>桌面\\btc-vol-forecast\\${day}\\</code>，直接从文件夹拿也行。</div>
 </div>
+<script src="gallery-data.js"></script>
 <script>
-var IMG = {
-${Object.entries(pair).map(([k, v]) => `  ${k}: "${v}"`).join(',\n')}
-};
-document.querySelectorAll('img[data-k]').forEach(function (el) {
-  el.src = IMG[el.dataset.k];
-});
 document.querySelectorAll('a.dl').forEach(function (a) {
   a.addEventListener('click', function (e) {
     e.preventDefault();
-    var blob = dataUriToBlob(IMG[a.dataset.k]);
-    var url = URL.createObjectURL(blob);
+    var uri = (window.BTC_IMG || {})[a.dataset.k];
+    if (!uri) { alert('没有读到内嵌图片，请改用右键「图片另存为」。'); return; }
+    var bin = atob(uri.split(',')[1]);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([arr], { type: 'image/png' }));
     var t = document.createElement('a');
     t.href = url; t.download = a.dataset.name;
     document.body.appendChild(t); t.click(); t.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    var old = a.textContent;
     a.textContent = '已保存 ✓';
-    setTimeout(function () { a.textContent = a.dataset.name.indexOf('长图') > -1 ? '下载长图' : '下载 PNG'; }, 1600);
+    setTimeout(function () { a.textContent = old; }, 1600);
   });
 });
-function dataUriToBlob(uri) {
-  var parts = uri.split(',');
-  var bin = atob(parts[1]);
-  var arr = new Uint8Array(bin.length);
-  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return new Blob([arr], { type: 'image/png' });
-}
 </script>
 </body></html>`;
 
 fs.writeFileSync(path.join(OUT, 'gallery.html'), html, 'utf8');
-const mb = (Buffer.byteLength(html, 'utf8') / 1048576).toFixed(1);
-console.log(`[gallery] wrote out/gallery.html  ${items.length} images embedded  ${mb} MB`);
+console.log(`[gallery] gallery.html ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB + gallery-data.js ${(fs.statSync(path.join(OUT, 'gallery-data.js')).size / 1048576).toFixed(1)} MB`);

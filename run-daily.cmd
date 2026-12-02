@@ -70,10 +70,11 @@ if defined CHROME (
 )
 if exist "out\card-3.png" (
   powershell -NoProfile -ExecutionPolicy Bypass -File "src\stack.ps1" "%~dp0."
+  "%NODE%" src\gallery.mjs
   echo [ok] out\card-1..3.png and card-stack.png are ready
 ) else (
   echo [skip] cards not created; Chrome headless is unavailable.
-  echo        Double-click 每日三张.cmd instead.
+  echo        Double-click ????.cmd instead.
 )
 echo.
 
@@ -106,6 +107,8 @@ if exist "out\card-1.png" (
   copy /y "out\card-3.png" "%DEST%\" >nul 2>&1
   copy /y "out\card-stack.png" "%DEST%\" >nul 2>&1
   copy /y "out\tweet.txt" "%DEST%\caption.txt" >nul 2>&1
+  copy /y "out\gallery.html" "%DEST%\" >nul 2>&1
+  copy /y "out\gallery-data.js" "%DEST%\" >nul 2>&1
   echo [ok] cards copied to Desktop\btc-vol-forecast\%DAY%
   start "" explorer /select,"%DEST%\card-stack.png"
 )
