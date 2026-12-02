@@ -30,27 +30,32 @@ if not defined CHROME if exist "%LocalAppData%\Google\Chrome\Application\chrome.
 if defined CHROME echo [env] chrome: %CHROME%
 echo.
 
-echo [1/6] publish forecast
+echo [1/7] publish forecast
 "%NODE%" src\predict.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [2/6] settle closed windows
+echo [2/7] settle closed windows
 "%NODE%" src\settle.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [3/6] verify hash chain
+echo [3/7] verify hash chain
 "%NODE%" verify-ledger.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [4/6] build dashboard
+echo [4/7] build dashboard
 "%NODE%" src\report.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [5/6] render share card (1600x900)
+echo [5/7] build tweet text
+"%NODE%" src\tweet.mjs
+if errorlevel 1 goto fail
+echo.
+
+echo [6/7] render share card (1600x900)
 set "CARDURL=file:///%~dp0out/card.html"
 set "CARDURL=%CARDURL:\=/%"
 if defined CHROME (
@@ -58,14 +63,14 @@ if defined CHROME (
   ping -n 3 127.0.0.1 >nul
 )
 if exist "out\card.png" (
-  echo [ok] out\card.png is ready - drag it into the tweet
+  echo [ok] out\card.png is ready
 ) else (
   echo [skip] card.png not created; Chrome headless is unavailable.
   echo        Open out\card.html in Chrome and screenshot it by hand.
 )
 echo.
 
-echo [6/6] push to GitHub
+echo [7/7] push to GitHub
 where git >nul 2>nul
 if errorlevel 1 (
   echo [skip] git not found in PATH - files stay local
@@ -81,13 +86,22 @@ if defined CHROME (
   start "" "%CD%\out\dashboard.html"
 )
 
+if exist "out\tweet.txt" (
+  powershell -NoProfile -Command "Set-Clipboard -Value (Get-Content -Raw -Encoding UTF8 '%CD%\out\tweet.txt')" >nul 2>&1
+  if not errorlevel 1 echo [ok] tweet text is already in your clipboard
+)
+if exist "out\card.png" start "" explorer /select,"%CD%\out\card.png"
+
 echo.
-echo ==========================================================
-echo   DONE.
-echo   dashboard : out\dashboard.html
-echo   tweet text: out\POST-*.md
-echo   image     : out\card.png   ^<- attach this to the post
-echo ==========================================================
+echo.
+echo ============== COPY THIS INTO X (already on clipboard) ==============
+echo.
+if exist "out\tweet.txt" type "out\tweet.txt"
+echo.
+echo ====================================================================
+echo.
+echo   image : out\card.png  - already selected in the folder window
+echo   paste : Ctrl+V into the X compose box
 echo.
 pause
 exit /b 0

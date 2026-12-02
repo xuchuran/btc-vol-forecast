@@ -17,17 +17,18 @@ function pct(v) {
  * @param {string} digest  sha256 of this record
  * @param {string} repo  e.g. "github.com/xuchuran/btc-vol-forecast"
  */
-export function buildPosts({ prediction, lastSettlement, digest, repo }) {
+export function buildPosts({ prediction, lastSettlement, digest, repo, seq }) {
   const p = prediction.prediction;
   const d = prediction.window.localDateUtc8;
   const band = `${pct(p.amplitudeP10Pct)}–${pct(p.amplitudeP90Pct)}`;
+  const n = Number(seq) || Number(prediction.seq) || 1;
 
   const settleEn = lastSettlement
     ? `Yesterday ${pct(lastSettlement.forecastMedianPct)}→${pct(lastSettlement.realisedPct)}, ${lastSettlement.inBand80 ? 'in' : 'outside'} band.`
-    : 'First entry.';
+    : (n <= 1 ? 'First entry.' : `Record #${n}, nothing settled yet.`);
   const settleZh = lastSettlement
-    ? `昨天 ${pct(lastSettlement.forecastMedianPct)}→${pct(lastSettlement.realisedPct)}，${lastSettlement.inBand80 ? '落在' : '落在'}区间${lastSettlement.inBand80 ? '内' : '外'}。`
-    : '第一天，暂无历史。';
+    ? `昨天 ${pct(lastSettlement.forecastMedianPct)}→${pct(lastSettlement.realisedPct)}，${lastSettlement.inBand80 ? '落在区间内' : '落在区间外'}。`
+    : (n <= 1 ? '第一天，暂无历史。' : `第 ${n} 条，还没有走完的窗口可结算。`);
 
   const en = [
     `BTC 24h vol forecast · ${d}`,

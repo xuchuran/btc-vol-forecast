@@ -153,10 +153,15 @@ async function main() {
     } catch { /* scorecard is optional */ }
   }
 
-  const posts = buildPosts({ prediction: payload, lastSettlement, digest: entry.sha256, repo: REPO });
+  const posts = buildPosts({ prediction: payload, lastSettlement, digest: entry.sha256, repo: REPO, seq: entry.seq });
   const postFile = path.join(ROOT, 'out', `POST-${id}.md`);
   fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
   fs.writeFileSync(postFile, buildPostFile({ posts, prediction: payload, digest: entry.sha256 }), 'utf8');
+
+  // plain-text copies: the batch file pipes these straight into the clipboard so
+  // the daily post is one paste away, no file hunting.
+  fs.writeFileSync(path.join(ROOT, 'out', 'tweet.txt'), posts.en, 'utf8');
+  fs.writeFileSync(path.join(ROOT, 'out', 'tweet-zh.txt'), posts.zh, 'utf8');
 
   console.log('');
   console.log('=== POST (en) ===');
