@@ -39,7 +39,10 @@ const cards = [
   { file: 'card-2.png', name: 'BTC-2-过去30天.png', label: '2/3 过去 30 天，每天晃多少' },
   { file: 'card-3.png', name: 'BTC-3-怎么算的.png', label: '3/3 这个数怎么算、怎么复核' },
 ];
-const stack = { file: 'card-stack.png', name: 'BTC-X长图.png', label: 'X 用：三张连成一张（1080×5760）' };
+const stack = { file: 'card-stack.png', name: 'BTC-X长图.png', label: '三张连成一张（1080×5760，超过 X 的 4096 高度上限）' };
+// X rejects (or crops) anything taller than 4096px, so the tall stack is split in
+// two: A = cards 1+2 (3840), B = card 3 (1920, just use card-3.png).
+const xA = { file: 'card-x-1.png', name: 'BTC-X-A.png', label: 'X 用 A：1/3 + 2/3（1080×3840，在上限内）' };
 
 const page = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>BTC 波动预报 · ${day}</title>
@@ -67,6 +70,10 @@ const page = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
       <div class="cap"><span>${c.label}</span><a class="dl" href="/dl/${c.file}">下载</a></div>
     </div>`).join('')}
     <div class="stack">
+      <img src="/img/${xA.file}" alt="${xA.label}">
+      <div class="cap"><span>${xA.label}</span><a class="dl" href="/dl/${xA.file}">下载 A</a></div>
+    </div>
+    <div class="stack">
       <img src="/img/${stack.file}" alt="${stack.label}">
       <div class="cap"><span>${stack.label}</span><a class="dl" href="/dl/${stack.file}">下载长图</a></div>
     </div>
@@ -78,7 +85,7 @@ const page = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
   </div>
 </div></body></html>`;
 
-const ALLOWED = new Set([...cards.map((c) => c.file), stack.file]);
+const ALLOWED = new Set([...cards.map((c) => c.file), stack.file, xA.file]);
 
 function handler(req, res) {
   const url = new URL(req.url, 'http://127.0.0.1');

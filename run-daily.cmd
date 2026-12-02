@@ -106,6 +106,7 @@ if exist "out\card-1.png" (
   copy /y "out\card-2.png" "%DEST%\" >nul 2>&1
   copy /y "out\card-3.png" "%DEST%\" >nul 2>&1
   copy /y "out\card-stack.png" "%DEST%\" >nul 2>&1
+  copy /y "out\card-x-1.png" "%DEST%\" >nul 2>&1
   copy /y "out\tweet.txt" "%DEST%\caption.txt" >nul 2>&1
   copy /y "out\gallery.html" "%DEST%\" >nul 2>&1
     echo [ok] cards copied to Desktop\btc-vol-forecast\%DAY%

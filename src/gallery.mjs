@@ -46,9 +46,10 @@ const cards = [
   { file: 'card-2.png', name: 'BTC-2-过去30天.png', label: '2/3 过去 30 天，每天晃多少' },
   { file: 'card-3.png', name: 'BTC-3-怎么算的.png', label: '3/3 这个数怎么算、怎么复核' },
 ];
-const stack = { file: 'card-stack.png', name: 'BTC-X长图.png', label: 'X 用：三张连成一张（1080×5760）' };
+const stack = { file: 'card-stack.png', name: 'BTC-X长图.png', label: '三张连成一张（1080×5760，超过 X 的 4096 高度上限）' };
+const xA = { file: 'card-x-1.png', name: 'BTC-X-A.png', label: 'X 用 A：1/3 + 2/3（1080×3840，在上限内）' };
 
-for (const it of [...cards, stack]) {
+for (const it of [...cards, xA, stack]) {
   if (!fs.existsSync(path.join(OUT, it.file))) {
     console.error(`[gallery] missing ${it.file} - render the cards first`);
     process.exit(1);
@@ -94,6 +95,11 @@ const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
   <h1>BTC 波动预报 · ${day}</h1>
   <div class="meta">中位数 ${f2(pr.amplitudeMedianPct)}% · 80% 区间 ${f2(pr.amplitudeP10Pct)}–${f2(pr.amplitudeP90Pct)}% · 三张竖图 + 一张 X 长图</div>
   <div class="grid">${cards.map(tile).join('')}
+    <div class="stack">
+      <img src="${xA.file}" alt="${xA.label}">
+      <div class="cap"><span>${xA.label}</span>
+        <a class="dl" href="${dl(xA)}" download="${xA.name}">下载 A</a></div>
+    </div>
     <div class="stack">
       <img src="${stack.file}" alt="${stack.label}">
       <div class="cap"><span>${stack.label}</span>
