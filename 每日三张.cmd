@@ -37,6 +37,10 @@ echo [3/4] stitch the tall X version
 powershell -NoProfile -ExecutionPolicy Bypass -File "src\stack.ps1" "%CD%"
 if errorlevel 1 goto fail
 
+echo [3b/4] build the gallery with embedded images (download buttons work)
+"%NODE%" src\gallery.mjs
+if errorlevel 1 goto fail
+
 echo [4/4] copy to Desktop and open the gallery
 for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set "DAY=%%d"
 set "DEST=%DESK%\btc-vol-forecast\%DAY%"

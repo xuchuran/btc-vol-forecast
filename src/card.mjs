@@ -390,42 +390,9 @@ function main() {
   write('card-1.html', c1); write('card-2.html', c2); write('card-3.html', c3);
   write('card.html', c1); // kept so the legacy single-card screenshot step still works
 
-  // gallery: what the browser shows after a double-click, with one download per image
-  const titles = ['今天：哪个市场、多少', '过去 30 天，每天晃多少', '这个数怎么算、怎么复核'];
-  const gallery = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
-<title>BTC 波动预报 · ${w0.full}</title>
-<style>
-  body{margin:0;background:#f4f6fa;font-family:"Microsoft YaHei","Segoe UI",sans-serif;color:#0f172a}
-  .wrap{max-width:1580px;margin:0 auto;padding:36px 24px 80px}
-  h1{font-size:30px;margin:0 0 6px}
-  .meta{color:#667085;font-size:16px;margin-bottom:26px}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;align-items:start}
-  .card{background:#fff;border-radius:14px;box-shadow:0 6px 22px rgba(15,23,42,.08);overflow:hidden}
-  .card img{display:block;width:100%}
-  .cap{padding:14px 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;color:#475467}
-  .dl{background:#0f172a;color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:14px}
-  .stack{background:#fff;border-radius:14px;box-shadow:0 6px 22px rgba(15,23,42,.08);margin-top:34px;overflow:hidden}
-  .stack img{display:block;width:100%;max-height:760px;object-fit:cover;object-position:top}
-  .stack .cap{border-top:1px solid #eef1f6}
-  .hint{color:#98a2b3;font-size:14px;margin-top:10px}
-</style></head><body><div class="wrap">
-  <h1>BTC 波动预报 · ${w0.full}</h1>
-  <div class="meta">中位数 ${n2(pr.amplitudeMedianPct)}% · 80% 区间 ${n2(pr.amplitudeP10Pct)}–${n2(pr.amplitudeP90Pct)}% · 链 ${chain.ok ? 'PASS' : 'FAIL'} 第 ${chain.entries} 条</div>
-  <div class="grid">
-    ${titles.map((t, i) => `<div class="card">
-      <a href="card-${i + 1}.png" download="BTC-${i + 1}.png"><img src="card-${i + 1}.png" alt="${t}"></a>
-      <div class="cap"><span>${i + 1}/3 ${t}</span><a class="dl" href="card-${i + 1}.png" download="BTC-${i + 1}.png">下载</a></div>
-    </div>`).join('')}
-  </div>
-  <div class="stack">
-    <a href="card-stack.png" download="BTC-三张连图.png"><img src="card-stack.png" alt="上下连长图"></a>
-    <div class="cap"><span>X 用的上下连图（三张接成一张 1080×5760）</span><a class="dl" href="card-stack.png" download="BTC-三张连图.png">下载长图</a></div>
-  </div>
-  <div class="hint">右键图片另存，或点「下载」；三个文件也会同时复制到桌面。</div>
-</div></body></html>`;
-  write('gallery.html', gallery);
-
-  console.log(`[card] 3 cards + gallery  window ${w0.full}  median ${n2(pr.amplitudeMedianPct)}%  |  30d avg ${n2(avg)}%  >2%:${over2}d  >5%:${over5}d`);
+  // The gallery is built by src/gallery.mjs after the PNGs exist (it inlines them
+  // as data URIs so the download buttons actually save files from a file:// page).
+  console.log(`[card] 3 cards  window ${w0.full}  median ${n2(pr.amplitudeMedianPct)}%  |  30d avg ${n2(avg)}%  >2%:${over2}d  >5%:${over5}d`);
 }
 
 main();
