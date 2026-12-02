@@ -35,6 +35,9 @@ const weigh = (s) => [...s].reduce((n, ch) => n + (/[\u3000-\u9fff\uff00-\uffef]
 console.log(`zh weighted=${weigh(b.zh)} (X counts CJK as 2)`);
 if (weigh(b.zh) > 280) { console.error('FAIL: ZH over 280 weighted'); process.exit(1); }
 
-fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
-fs.writeFileSync(path.join(ROOT, 'out', 'POST_sample.md'), buildPostFile({ posts: b, prediction: payload, digest: '348802f8e054e8623b63b7017900bfe1799f4fdb97e33b7f51e8f0f5ece3eac5' }), 'utf8');
+// Samples live beside the test, never in out/: that folder only holds real
+// records, and a sample carrying a fabricated settlement line must not sit
+// where a reader (or the author) could mistake it for today's post.
+fs.mkdirSync(path.join(ROOT, '_selftest', 'fixtures'), { recursive: true });
+fs.writeFileSync(path.join(ROOT, '_selftest', 'fixtures', 'POST_sample.md'), buildPostFile({ posts: b, prediction: payload, digest: '348802f8e054e8623b63b7017900bfe1799f4fdb97e33b7f51e8f0f5ece3eac5' }), 'utf8');
 console.log('OK');
