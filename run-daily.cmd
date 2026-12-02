@@ -23,27 +23,49 @@ echo [env] node: %NODE%
 "%NODE%" -v
 echo.
 
-echo [1/5] publish forecast
+set "CHROME="
+if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+if not defined CHROME if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" set "CHROME=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
+if not defined CHROME if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" set "CHROME=%LocalAppData%\Google\Chrome\Application\chrome.exe"
+if defined CHROME echo [env] chrome: %CHROME%
+echo.
+
+echo [1/6] publish forecast
 "%NODE%" src\predict.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [2/5] settle closed windows
+echo [2/6] settle closed windows
 "%NODE%" src\settle.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [3/5] verify hash chain
+echo [3/6] verify hash chain
 "%NODE%" verify-ledger.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [4/5] build dashboard
+echo [4/6] build dashboard
 "%NODE%" src\report.mjs
 if errorlevel 1 goto fail
 echo.
 
-echo [5/5] push to GitHub
+echo [5/6] render share card (1600x900)
+set "CARDURL=file:///%~dp0out/card.html"
+set "CARDURL=%CARDURL:\=/%"
+if defined CHROME (
+  "%CHROME%" --headless --disable-gpu --no-sandbox --hide-scrollbars --force-device-scale-factor=2 --user-data-dir="%TEMP%\volfc-shot" --window-size=1600,900 --screenshot="%~dp0out\card.png" "%CARDURL%" >nul 2>&1
+  ping -n 3 127.0.0.1 >nul
+)
+if exist "out\card.png" (
+  echo [ok] out\card.png is ready - drag it into the tweet
+) else (
+  echo [skip] card.png not created; Chrome headless is unavailable.
+  echo        Open out\card.html in Chrome and screenshot it by hand.
+)
+echo.
+
+echo [6/6] push to GitHub
 where git >nul 2>nul
 if errorlevel 1 (
   echo [skip] git not found in PATH - files stay local
@@ -53,18 +75,18 @@ if errorlevel 1 (
   git push
 )
 
-set "DASH=%CD%\out\dashboard.html"
-set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
-if exist "%CHROME%" (
-  start "" "%CHROME%" "%DASH%"
+if defined CHROME (
+  start "" "%CHROME%" "%CD%\out\dashboard.html"
 ) else (
-  start "" "%DASH%"
+  start "" "%CD%\out\dashboard.html"
 )
 
 echo.
 echo ==========================================================
-echo   DONE. Dashboard opened in your browser.
-echo   If it did not open, double-click out\dashboard.html
+echo   DONE.
+echo   dashboard : out\dashboard.html
+echo   tweet text: out\POST-*.md
+echo   image     : out\card.png   ^<- attach this to the post
 echo ==========================================================
 echo.
 pause

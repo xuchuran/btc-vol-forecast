@@ -279,8 +279,93 @@ const html = `<!DOCTYPE html>
 </html>
 `;
 
+// ---------- share card: fixed 1600x900 canvas, English labels for X ----------
+const X0 = 90;
+const AX = 1420;
+let cardGauge = '';
+let bigNum = '—';
+let cardSub = 'no record yet';
+if (latest) {
+  const pr = latest.prediction;
+  const axisMax = Math.max(10, Math.ceil((pr.amplitudeP90Pct || 10) / 2) * 2);
+  const cx = (v) => clamp((v / axisMax) * 100, 0, 100) * (AX / 100) + X0;
+  const l = cx(pr.amplitudeP10Pct);
+  const r = cx(pr.amplitudeP90Pct);
+  const med = cx(pr.amplitudeMedianPct);
+
+  let ticks = '';
+  for (let i = 0; i <= 5; i++) {
+    const val = (axisMax / 5) * i;
+    const pos = cx(val);
+    ticks += `<div style="position:absolute;left:${pos - 30}px;top:722px;width:60px;text-align:center;font-family:Consolas,monospace;font-size:20px;color:#6b7688">${val % 1 === 0 ? val + '%' : val.toFixed(1) + '%'}</div>`;
+  }
+
+  cardGauge = `
+    <div style="position:absolute;left:${X0}px;top:596px;width:${AX}px;height:130px">
+      <div style="position:absolute;left:0;top:44px;width:${AX}px;height:1px;background:#2a3446"></div>
+      <div style="position:absolute;left:${l}px;top:30px;width:${Math.max(r - l, 4)}px;height:28px;background:#1c2f52;border-left:3px solid #4d8dff;border-right:3px solid #4d8dff"></div>
+      <div style="position:absolute;left:${med - 2}px;top:22px;width:4px;height:44px;background:#4d8dff"></div>
+      <div style="position:absolute;left:${med - 110}px;top:-44px;width:220px;text-align:center;font-family:Consolas,monospace;font-size:22px;color:#4d8dff">median ${n2(pr.amplitudeMedianPct)}%</div>
+    </div>
+    ${ticks}`;
+
+  bigNum = n2(pr.amplitudeMedianPct) + '<span style="position:relative;top:-50px;font-size:76px;color:#6b7688">%</span>';
+  cardSub = `window ${esc(utc8(latest.window.startMs).date)} ${esc(utc8(latest.window.startMs).time)} → 24h`;
+}
+
+const cardPr = latest ? latest.prediction : null;
+
+const cardHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BTC vol forecast card</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:1600px;height:900px;overflow:hidden}
+  body{
+    background:#0b0f17;
+    background:radial-gradient(1200px 640px at 18% -10%, #17233c 0%, #0b0f17 62%);
+    color:#f2f4f8;
+    font-family:"Segoe UI","Microsoft YaHei",sans-serif;
+  }
+  .mono{font-family:Consolas,"Cascadia Mono",monospace}
+</style>
+</head>
+<body>
+  <div style="position:absolute;left:${X0}px;top:62px;width:6px;height:22px;background:#4d8dff"></div>
+  <div style="position:absolute;left:${X0 + 20}px;top:60px;font-size:19px;letter-spacing:5px;color:#8b95a7">BTC VOL FORECAST · PUBLIC LEDGER</div>
+  <div style="position:absolute;right:${X0}px;top:62px;font-size:19px;letter-spacing:2px;color:#6b7688" class="mono">${esc(stamp.date)} ${esc(stamp.time)} UTC+8</div>
+
+  <div style="position:absolute;left:${X0}px;top:186px;font-size:22px;letter-spacing:4px;color:#8b95a7">24H AMPLITUDE · MEDIAN</div>
+  <div style="position:absolute;left:${X0 - 8}px;top:238px;font-size:196px;line-height:1;font-weight:700;letter-spacing:-6px" class="mono">${bigNum}</div>
+  <div style="position:absolute;left:${X0}px;top:508px;font-size:24px;color:#8b95a7" class="mono">${cardSub}</div>
+
+  ${cardGauge}
+
+  <div style="position:absolute;left:${X0}px;top:770px;width:${AX}px;height:1px;background:#232c3d"></div>
+
+  <div style="position:absolute;left:${X0}px;top:798px;font-size:20px;letter-spacing:2px;color:#6b7688">80% BAND</div>
+  <div style="position:absolute;left:${X0}px;top:826px;font-size:30px" class="mono">${cardPr ? n2(cardPr.amplitudeP10Pct) + '%–' + n2(cardPr.amplitudeP90Pct) + '%' : '—'}</div>
+
+  <div style="position:absolute;left:${X0 + 380}px;top:798px;font-size:20px;letter-spacing:2px;color:#6b7688">P(&gt;${cardPr ? n2(cardPr.largeMoveThresholdPct) : '2'}%)</div>
+  <div style="position:absolute;left:${X0 + 380}px;top:826px;font-size:30px" class="mono">${cardPr ? n2(cardPr.pLargeMove) : '—'}</div>
+
+  <div style="position:absolute;left:${X0 + 700}px;top:798px;font-size:20px;letter-spacing:2px;color:#6b7688">LEDGER</div>
+  <div style="position:absolute;left:${X0 + 700}px;top:826px;font-size:30px;color:${chain.ok ? '#35c27a' : '#f0665d'}" class="mono">${chain.ok ? 'PASS' : 'FAIL'} · ${chain.entries}</div>
+
+  <div style="position:absolute;right:${X0}px;top:806px;text-align:right">
+    <div style="font-size:20px;color:#8b95a7" class="mono">github.com/xuchuran/btc-vol-forecast</div>
+    <div style="font-size:17px;color:#5a6577;margin-top:6px">amplitude only · no direction call · not investment advice</div>
+  </div>
+</body>
+</html>
+`;
+
 fs.mkdirSync(OUT, { recursive: true });
 const file = path.join(OUT, 'dashboard.html');
 fs.writeFileSync(file, html, 'utf8');
+fs.writeFileSync(path.join(OUT, 'card.html'), cardHtml, 'utf8');
 console.log(`[report] wrote ${file}`);
+console.log(`[report] wrote ${path.join(OUT, 'card.html')}`);
 console.log(`[report] predictions=${predictions.length} settled=${settledCount} pending=${predictions.length - settledCount} chain=${chain.ok ? 'PASS' : 'FAIL'}`);
