@@ -62,7 +62,7 @@ const tile = (it) => `
       <div class="card">
         <img src="${it.file}" alt="${it.label}">
         <div class="cap"><span>${it.label}</span>
-          <a class="dl" href="#" data-k="${it.k}" data-name="${it.name}">下载</a></div>
+          <a class="dl" href="${it.file}" data-k="${it.k}" data-name="${it.name}">下载</a></div>
       </div>`;
 
 const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
@@ -91,7 +91,7 @@ const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
     <div class="stack">
       <img src="${stack.file}" alt="${stack.label}">
       <div class="cap"><span>${stack.label}</span>
-        <a class="dl" href="#" data-k="${stack.k}" data-name="${stack.name}">下载长图</a></div>
+        <a class="dl" href="${stack.file}" data-k="${stack.k}" data-name="${stack.name}">下载长图</a></div>
     </div>
   </div>
   <div class="hint">
@@ -99,26 +99,39 @@ const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
     按钮没反应就用右键「图片另存为」。四张原图也已经复制到 <code>桌面\\btc-vol-forecast\\${day}\\</code>。
   </div>
 </div>
-<script src="gallery-data.js"></script>
+<script defer src="gallery-data.js"></script>
 <script>
-document.querySelectorAll('a.dl').forEach(function (a) {
-  a.addEventListener('click', function (e) {
-    e.preventDefault();
-    var uri = (window.BTC_IMG || {})[a.dataset.k];
-    if (!uri) { alert('没有读到内嵌图片，请改用右键「图片另存为」。'); return; }
-    var bin = atob(uri.split(',')[1]);
-    var arr = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    var url = URL.createObjectURL(new Blob([arr], { type: 'image/png' }));
-    var t = document.createElement('a');
-    t.href = url; t.download = a.dataset.name;
-    document.body.appendChild(t); t.click(); t.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-    var old = a.textContent;
-    a.textContent = '已保存 ✓';
-    setTimeout(function () { a.textContent = old; }, 1600);
-  });
+// Delegated and always preventDefault: the old href="#" is what made a click
+// scroll the page back to the top before the payload had even loaded.
+document.addEventListener('click', function (e) {
+  var a = e.target.closest ? e.target.closest('a.dl') : null;
+  if (!a) return;
+  e.preventDefault();
+  save(a);
 });
+
+function save(a) {
+  var label = a.dataset.name;
+  var uri = (window.BTC_IMG || {})[a.dataset.k];
+  if (!uri) { a.textContent = '准备中…'; waitForPayload(a, 0); return; }
+  var bin = atob(uri.split(',')[1]);
+  var arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([arr], { type: 'image/png' }));
+  var t = document.createElement('a');
+  t.href = url; t.download = label;
+  document.body.appendChild(t); t.click(); t.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+  var old = a.textContent;
+  a.textContent = '已保存 ✓';
+  setTimeout(function () { a.textContent = old; }, 1600);
+}
+
+function waitForPayload(a, n) {
+  if ((window.BTC_IMG || {})[a.dataset.k]) { save(a); return; }
+  if (n > 30) { a.textContent = '请右键另存'; return; }
+  setTimeout(function () { waitForPayload(a, n + 1); }, 300);
+}
 </script>
 </body></html>`;
 

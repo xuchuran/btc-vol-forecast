@@ -29,7 +29,7 @@ if not exist "%CHROME%" (
 
 echo [2/4] render 3 vertical cards 1080x1920
 set "BASE=file:///%CD:\=/%/out"
-for %%N in (1 2 3) do "%CHROME%" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 --window-size=1080,1920 --screenshot="%CD%\out\card-%%N.png" "%BASE%/card-%%N.html" >nul 2>&1
+for %%N in (1 2 3) do "%CHROME%" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=1080,1920 --screenshot="%CD%\out\card-%%N.png" "%BASE%/card-%%N.html" >nul 2>&1
 if not exist "%CD%\out\card-3.png" goto fail
 echo   card-1.png card-2.png card-3.png
 

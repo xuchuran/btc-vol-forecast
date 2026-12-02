@@ -65,7 +65,7 @@ echo [6/7] render the 3 share cards (1080x1920) + tall X version
 set "CARDURL=file:///%~dp0out/card.html"
 set "CARDURL=%CARDURL:\=/%"
 if defined CHROME (
-  for %%N in (1 2 3) do "%CHROME%" --headless --disable-gpu --no-sandbox --hide-scrollbars --force-device-scale-factor=2 --user-data-dir="%TEMP%\volfc-shot" --window-size=1080,1920 --screenshot="%~dp0out\card-%%N.png" "file:///%~dp0out/card-%%N.html" >nul 2>&1
+  for %%N in (1 2 3) do "%CHROME%" --headless --disable-gpu --no-sandbox --hide-scrollbars --force-device-scale-factor=1 --user-data-dir="%TEMP%\volfc-shot" --window-size=1080,1920 --screenshot="%~dp0out\card-%%N.png" "file:///%~dp0out/card-%%N.html" >nul 2>&1
   ping -n 3 127.0.0.1 >nul
 )
 if exist "out\card-3.png" (
