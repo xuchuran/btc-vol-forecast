@@ -13,9 +13,11 @@ import fs from 'node:fs';
 import { fetchKlines } from './lib/klines.mjs';
 import { buildSamples, fit, forecast, MODEL_ID, BAR_MS } from './lib/volmodel.mjs';
 import { publish, verifyChain } from './lib/ledger.mjs';
+import { buildPosts, buildPostFile } from './lib/social.mjs';
 import { iso, utc8DateString, mean, std } from './lib/util.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO = 'github.com/xuchuran/btc-vol-forecast';
 
 const HISTORY_BARS = Number(process.env.VOL_HISTORY_BARS || 30000); // ~104 days of 5m
 const WINDOW_BARS = 288;                                            // 24h
@@ -139,6 +141,29 @@ async function main() {
   console.log('');
   console.log(`[predict] wrote ${filePath}`);
   console.log(`[predict] seq=${entry.seq} sha256=${entry.sha256}`);
+
+  // ---- daily post draft (for X / any public channel) ----
+  let lastSettlement = null;
+  const scorePath = path.join(ROOT, 'index', 'SCORECARD.json');
+  if (fs.existsSync(scorePath)) {
+    try {
+      const sc = JSON.parse(fs.readFileSync(scorePath, 'utf8').replace(/^\uFEFF/, ''));
+      const hist = sc.history || [];
+      if (hist.length) lastSettlement = hist[hist.length - 1];
+    } catch { /* scorecard is optional */ }
+  }
+
+  const posts = buildPosts({ prediction: payload, lastSettlement, digest: entry.sha256, repo: REPO });
+  const postFile = path.join(ROOT, 'out', `POST-${id}.md`);
+  fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
+  fs.writeFileSync(postFile, buildPostFile({ posts, prediction: payload, digest: entry.sha256 }), 'utf8');
+
+  console.log('');
+  console.log('=== POST (en) ===');
+  console.log(posts.en);
+  console.log(`--- ${posts.en.length}/280 chars ---`);
+  console.log('');
+  console.log(`[predict] post draft: ${postFile}`);
 
   const check = verifyChain(ROOT);
   console.log(`[predict] chain ok=${check.ok} entries=${check.entries}`);
